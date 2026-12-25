@@ -4,6 +4,23 @@ All notable changes to `prm` (Personal Relationship Manager) are documented in t
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-25
+
+### Added
+
+- **Per-Email Counts & Contact Counter** (`schemas/contact.schema.json`, `scripts/build_curated.py`, `web/`):
+  - Tracks exact message counts per email address (`email_counts`) preserved across `identity_map` and `is_self` merges.
+  - **Contacts & Sync** now displays total/filtered contact count above the table and lists **all** email addresses for each person (sorted highest count first) with individual count badges.
+- **Relationship Graph Drill-Down & Sorting** (`scripts/serve_local.py`, `web/`):
+  - Added `GET /api/interactions/shared?a=<id>&b=<id>` and `GET /api/interactions/by-email?email=...` to inspect exact emails, messages, and photo events across all linked addresses of a person.
+  - Always displays the **`Me` (`is_self`)** node in the graph (distinct amber highlight + `Select Me` button).
+  - Added connection sorting (**Most interactions** / **Name A–Z**).
+  - Clickable email pills open the address's email history; clickable **`PRM Only` / `Synced: iPhone`** badge opens the **Edit Name & Identity Mapping** modal directly.
+
+### Changed
+
+- Reordered the **Relationship Graph** right-hand panel: open person summary (no box) on top, followed by a divider, **`Selected Node Details`** + sort selector, and sorted clickable connection cards below.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added
@@ -89,6 +106,7 @@ Initial public release of `prm` — a local-first, privacy-hardened Personal Rel
 - Write and raw-data export endpoints are disabled (`403`) in `synthetic_demo` mode and on GitHub Pages.
 - Automated privacy scanning runs locally (`.githooks/pre-commit`) and in CI (`privacy-guard.yml`).
 
+[0.4.0]: https://github.com/kreier/prm/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kreier/prm/releases/tag/v0.3.0
 [0.2.0]: https://github.com/kreier/prm/releases/tag/v0.2.0
 [0.1.0]: https://github.com/kreier/prm/releases/tag/v0.1.0

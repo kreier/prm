@@ -22,6 +22,7 @@ from serve_local import (  # noqa: E402
     _snapshot_py_mtimes,
     apply_contact_curation_update,
     compute_workspace_stats,
+    find_interactions_by_email,
     find_shared_interactions,
     merge_contacts_in_identity_map,
 )
@@ -468,6 +469,10 @@ class TestExportAndNames(unittest.TestCase):
             self.assertEqual(shared["interactions"][0]["accounts"], ["acct-main"])
             self.assertEqual(shared["interactions"][1]["subject"], "One-on-one sync")
             self.assertFalse(shared["interactions"][1]["is_group"])
+
+            by_addr = find_interactions_by_email("alice@example.com", parsed_dir)
+            self.assertEqual(by_addr["count"], 2)
+            self.assertEqual(by_addr["interactions"][0]["subject"], "Solo note to Clara")
 
 
 if __name__ == "__main__":

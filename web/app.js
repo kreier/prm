@@ -615,35 +615,73 @@ async function openSharedInteractionsModal(contactAId, contactBId) {
       body.innerHTML = `<div class="item-box muted" style="margin:0;">No matching raw interactions found.</div>`;
       return;
     }
-    body.innerHTML = items
-      .map(
-        (item) => `
-        <div class="item-box">
-          <strong>${escapeHtml(item.subject || "(No subject)")}</strong>
-          <div style="margin-top:0.2rem;">
-            <span class="badge">${escapeHtml(item.channel)}</span>
-            <span class="badge">${escapeHtml((item.timestamp || "").slice(0, 10) || "undated")}</span>
-            ${item.is_group ? '<span class="badge candidate">group</span>' : ""}
-            ${(item.accounts || []).map((a) => `<span class="badge curated">${escapeHtml(a)}</span>`).join("")}
-            ${item.attachment_count ? `<span class="badge">${escapeHtml(item.attachment_count)} attachment${item.attachment_count === 1 ? "" : "s"}</span>` : ""}
-          </div>
-          ${item.from ? `<div class="muted" style="margin:0.3rem 0 0;font-size:0.82rem;"><strong>From:</strong> ${escapeHtml(item.from)}</div>` : ""}
-          ${(item.to || []).length ? `<div class="muted" style="margin:0.1rem 0 0;font-size:0.82rem;"><strong>To:</strong> ${escapeHtml(item.to.join(", "))}</div>` : ""}
-          ${item.snippet ? `<div style="margin-top:0.35rem;font-size:0.86rem;">${escapeHtml(item.snippet)}</div>` : ""}
-        </div>`
-      )
-      .join("");
+    body.innerHTML = renderInteractionCards(items);
   } catch (err) {
     subtitle.textContent = "Could not load shared interactions.";
     body.innerHTML = `<div class="item-box conflict">${escapeHtml(err.message)}</div>`;
   }
 }
 
+function renderInteractionCards(items) {
+  return items
+    .map(
+      (item) => `
+      <div class="item-box">
+        <strong>${escapeHtml(item.subject || "(No subject)")}</strong>
+        <div style="margin-top:0.2rem;">
+          <span class="badge">${escapeHtml(item.channel)}</span>
+          <span class="badge">${escapeHtml((item.timestamp || "").slice(0, 10) || "undated")}</span>
+          ${item.is_group ? '<span class="badge candidate">group</span>' : ""}
+          ${(item.accounts || []).map((a) => `<span class="badge curated">${escapeHtml(a)}</span>`).join("")}
+          ${item.attachment_count ? `<span class="badge">${escapeHtml(item.attachment_count)} attachment${item.attachment_count === 1 ? "" : "s"}</span>` : ""}
+        </div>
+        ${item.from ? `<div class="muted" style="margin:0.3rem 0 0;font-size:0.82rem;"><strong>From:</strong> ${escapeHtml(item.from)}</div>` : ""}
+        ${(item.to || []).length ? `<div class="muted" style="margin:0.1rem 0 0;font-size:0.82rem;"><strong>To:</strong> ${escapeHtml(item.to.join(", "))}</div>` : ""}
+        ${item.snippet ? `<div style="margin-top:0.35rem;font-size:0.86rem;">${escapeHtml(item.snippet)}</div>` : ""}
+      </div>`
+    )
+    .join("");
+}
+
+async function openEmailInteractionsModal(emailAddr) {
+  const modal = document.getElementById("shared-interactions-modal");
+  const title = document.getElementById("shared-interactions-title");
+  const subtitle = document.getElementById("shared-interactions-subtitle");
+  const body = document.getElementById("shared-interactions-body");
+  if (!modal || !body) return;
+
+  title.textContent = `Emails for ${emailAddr}`;
+  subtitle.textContent = "Loading emails…";
+  body.innerHTML = "";
+  modal.hidden = false;
+  document.body.classList.add("modal-open");
+
+  if (state.mode !== "local_private") {
+    subtitle.textContent = "Synthetic demo mode — raw email details are available locally with --local.";
+    body.innerHTML = `<div class="item-box muted" style="margin:0;">Run <code>python3 scripts/serve_local.py --local --reload</code> to inspect emails for this address.</div>`;
+    return;
+  }
+
+  try {
+    const res = await fetchJson(`/api/interactions/by-email?email=${encodeURIComponent(emailAddr)}`);
+    const items = res.interactions || [];
+    subtitle.textContent = `${items.length} email${items.length === 1 ? "" : "s"} involving ${emailAddr}.`;
+    body.innerHTML = items.length
+      ? renderInteractionCards(items)
+      : `<div class="item-box muted" style="margin:0;">No matching emails found.</div>`;
+  } catch (err) {
+    subtitle.textContent = "Could not load emails.";
+    body.innerHTML = `<div class="item-box conflict">${escapeHtml(err.message)}</div>`;
+  }
+}
+
 function renderGraphDetail() {
+  const headerEl = document.getElementById("graph-node-header");
   const container = document.getElementById("graph-detail");
   const contact = state.dataset.contacts.find((c) => c.id === state.selectedNodeId);
   if (!contact) return;
 
+  const selfContact = state.dataset.contacts.find((c) => c.is_self);
   const nameById = new Map(state.dataset.contacts.map((c) => [c.id, c.display_name]));
   const emailCounts = contact.email_counts || {};
   const connected = (state.dataset.edges || [])
@@ -659,39 +697,64 @@ function renderGraphDetail() {
       return cb - ca;
     });
   const status = getContactStatus(contact);
-  const emailsList = (contact.emails || []).map((em) => {
-    const cnt = emailCounts[em] ?? emailCounts[em.toLowerCase()];
-    return `<span class="badge">${escapeHtml(em)}${typeof cnt === "number" ? ` (${cnt})` : ""}</span>`;
-  });
+  const synced = isIphoneSynced(contact);
+  const sortedEmails = [...(contact.emails || [])].sort(
+    (a, b) => Number(emailCounts[b] || 0) - Number(emailCounts[a] || 0) || a.localeCompare(b)
+  );
+  const emailsMarkup = sortedEmails
+    .map((em) => {
+      const cnt = emailCounts[em] ?? emailCounts[em.toLowerCase()];
+      const suffix = typeof cnt === "number" ? ` (${cnt})` : "";
+      return `<button type="button" class="badge-btn" data-open-email="${escapeHtml(em)}" title="View emails for ${escapeHtml(em)}">${escapeHtml(em)}${escapeHtml(suffix)}</button>`;
+    })
+    .join("");
 
-  container.innerHTML = `
-    <div class="item-box">
-      <strong>${escapeHtml(contact.display_name)}${contact.is_self ? ' <span class="badge curated">Me</span>' : ""}</strong>
-      <div>${escapeHtml(contact.role || "")}${contact.organization ? " · " + escapeHtml(contact.organization) : ""}</div>
-      <div class="muted" style="margin: 0.25rem 0 0;">${escapeHtml(contact.location || "Unknown")}</div>
-      <div style="margin-top: 0.45rem;">
+  if (headerEl) {
+    headerEl.innerHTML = `
+      <div class="modal-header" style="margin-bottom: 0.25rem; align-items: center;">
+        <h2 style="margin: 0;">${escapeHtml(contact.display_name)}${contact.is_self ? ' <span class="badge curated">Me</span>' : ""}</h2>
+        ${selfContact && !contact.is_self ? '<button id="graph-select-self-btn" class="sync-btn" type="button">Select Me</button>' : ""}
+      </div>
+      ${(contact.role || contact.organization) ? `<div style="font-size:0.9rem;">${escapeHtml(contact.role || "")}${contact.role && contact.organization ? " · " : ""}${escapeHtml(contact.organization || "")}</div>` : ""}
+      ${contact.location ? `<div class="muted" style="margin: 0.15rem 0 0;">${escapeHtml(contact.location)}</div>` : ""}
+      <div style="margin-top: 0.5rem;">
         <span class="badge ${escapeHtml(status)}">${escapeHtml(status)}</span>
-        <span class="badge">${isIphoneSynced(contact) ? "Synced: iPhone" : "PRM Only"}</span>
+        <button type="button" class="badge-btn sync-pill ${synced ? "on" : ""}" data-edit-graph-node="${escapeHtml(contact.id)}" title="Edit contact & sync settings">${synced ? "Synced: iPhone" : "PRM Only"} ✎</button>
         <span class="badge">${escapeHtml(contact.interaction_count || 0)} interactions</span>
       </div>
-      ${emailsList.length ? `<div style="margin-top:0.4rem;">${emailsList.join("")}</div>` : ""}
-    </div>
-    ${connected.length
-      ? connected
-          .map((e) => {
-            const otherId = e.source === contact.id ? e.target : e.source;
-            return `
-            <button type="button" class="edge-card-btn" data-edge-other="${escapeHtml(otherId)}">
-              <strong>↔ ${escapeHtml(nameById.get(otherId) || otherId)}</strong>
-              <div>${escapeHtml(e.label || "Shared interaction")}${e.via_group_count ? ` <span class="muted">(${escapeHtml(e.via_group_count)} group)</span>` : ""}</div>
-              <div style="margin-top: 0.3rem;">${(e.channels || []).map((ch) => `<span class="badge">${escapeHtml(ch)}</span>`).join("")}</div>
-              ${(e.topics || []).length ? `<div style="margin-top: 0.3rem;"><span class="muted">Topics:</span> ${e.topics.map((t) => `<span class="badge candidate">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
-              ${(e.source_origins || []).length ? `<div style="margin-top: 0.25rem;" class="muted">Sources: ${escapeHtml(e.source_origins.join(", "))}</div>` : ""}
-              <span class="edge-card-link">Inspect shared interactions →</span>
-            </button>`;
-          })
-          .join("")
-      : `<div class="item-box muted" style="margin:0;">No linked connections yet.</div>`}`;
+      ${emailsMarkup ? `<div style="margin-top:0.45rem;">${emailsMarkup}</div>` : ""}`;
+
+    headerEl.querySelector("#graph-select-self-btn")?.addEventListener("click", () => {
+      state.selectedNodeId = selfContact.id;
+      renderGraph();
+      renderGraphDetail();
+    });
+    headerEl.querySelector("[data-edit-graph-node]")?.addEventListener("click", () => {
+      openContactEditor(contact.id);
+    });
+    headerEl.querySelectorAll("[data-open-email]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openEmailInteractionsModal(btn.getAttribute("data-open-email"));
+      });
+    });
+  }
+
+  container.innerHTML = connected.length
+    ? connected
+        .map((e) => {
+          const otherId = e.source === contact.id ? e.target : e.source;
+          return `
+          <button type="button" class="edge-card-btn" data-edge-other="${escapeHtml(otherId)}">
+            <strong>↔ ${escapeHtml(nameById.get(otherId) || otherId)}</strong>
+            <div>${escapeHtml(e.label || "Shared interaction")}${e.via_group_count ? ` <span class="muted">(${escapeHtml(e.via_group_count)} group)</span>` : ""}</div>
+            <div style="margin-top: 0.3rem;">${(e.channels || []).map((ch) => `<span class="badge">${escapeHtml(ch)}</span>`).join("")}</div>
+            ${(e.topics || []).length ? `<div style="margin-top: 0.3rem;"><span class="muted">Topics:</span> ${e.topics.map((t) => `<span class="badge candidate">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+            ${(e.source_origins || []).length ? `<div style="margin-top: 0.25rem;" class="muted">Sources: ${escapeHtml(e.source_origins.join(", "))}</div>` : ""}
+            <span class="edge-card-link">Inspect shared interactions →</span>
+          </button>`;
+        })
+        .join("")
+    : `<div class="item-box muted" style="margin:0;">No linked connections yet.</div>`;
 
   container.querySelectorAll("[data-edge-other]").forEach((btn) => {
     btn.addEventListener("click", () => {

@@ -39,7 +39,7 @@ from export_sync import export_dry_run_sync  # noqa: E402
 from import_mbox import ingest_mbox_directory, is_mbox_file  # noqa: E402
 from rules_loader import active_rule_summaries, load_identity_map, load_rule_set  # noqa: E402
 
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.4.0"
 VALID_STATUSES = {"discovered", "candidate", "curated", "ignored"}
 VALID_SYNC_TARGETS = {"iphone", "google", "carddav"}
 VALID_NAME_ORDERS = {"given_family", "family_given"}
@@ -344,6 +344,52 @@ def find_shared_interactions(
         "contact_b": {"id": contact_b.get("id"), "display_name": contact_b.get("display_name")},
         "count": len(shared),
         "interactions": shared,
+    }
+
+
+def find_interactions_by_email(email_addr: str, parsed_dir: Path) -> dict[str, Any]:
+    """Return all email interactions involving a specific email address (newest first)."""
+    target = email_addr.strip().lower()
+    items: list[dict[str, Any]] = []
+    messages_path = parsed_dir / "email" / "messages.jsonl"
+    if messages_path.exists() and target:
+        with messages_path.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                msg = json.loads(line)
+                participants = [str(p).strip().lower() for p in (msg.get("participants") or [])]
+                if target not in participants:
+                    continue
+                accounts = sorted(
+                    {
+                        str(s.get("account") or "").strip()
+                        for s in (msg.get("sources") or [])
+                        if str(s.get("account") or "").strip()
+                    }
+                )
+                items.append(
+                    {
+                        "canonical_id": msg.get("canonical_id"),
+                        "channel": msg.get("channel", "email"),
+                        "timestamp": msg.get("timestamp") or "",
+                        "from": msg.get("from", ""),
+                        "to": msg.get("to") or [],
+                        "cc": msg.get("cc") or [],
+                        "participants": msg.get("participants") or [],
+                        "subject": msg.get("subject") or "",
+                        "snippet": msg.get("snippet") or "",
+                        "accounts": accounts,
+                        "is_group": len(set(participants)) >= 3,
+                        "attachment_count": int(msg.get("attachment_count") or 0),
+                    }
+                )
+    items.sort(key=lambda r: r.get("timestamp") or "", reverse=True)
+    return {
+        "email": target,
+        "count": len(items),
+        "interactions": items,
     }
 
 
@@ -934,6 +980,18 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(404, {"error": "One or both contacts were not found."})
                 return
             result = find_shared_interactions(ca, cb, self._repo_root / "data" / "parsed")
+            self._send_json(200, result)
+            return
+
+        if parsed_path == "/api/interactions/by-email":
+            if self._mode != "local_private":
+                self._send_json(403, {"error": "Email interaction drill-down requires --local mode."})
+                return
+            email_addr = (query_params.get("email", [""])[0] or "").strip()
+            if not email_addr:
+                self._send_json(400, {"error": "Query parameter 'email' is required."})
+                return
+            result = find_interactions_by_email(email_addr, self._repo_root / "data" / "parsed")
             self._send_json(200, result)
             return
 
