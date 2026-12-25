@@ -25,7 +25,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from import_contacts import normalize_phone_key  # noqa: E402
-from rules_loader import active_rule_summaries, load_all_rules  # noqa: E402
+from rules_loader import active_rule_summaries, load_all_rules, load_identity_map  # noqa: E402
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -136,12 +136,154 @@ class _UnionFind:
             self.parent[rb] = ra
 
 
+def apply_identity_map(
+    contacts: list[dict[str, Any]],
+    identity_map: dict[str, Any],
+    email_to_contact_id: dict[str, str],
+    ref_dt: datetime,
+    high_days: int,
+    medium_days: int,
+) -> list[dict[str, Any]]:
+    """Collapse duplicate records into canonical people defined in identity_map.local.json."""
+    people = identity_map.get("people") or []
+    if not people:
+        return contacts
+
+    remaining = list(contacts)
+    merged_out: list[dict[str, Any]] = []
+    consumed_ids: set[str] = set()
+
+    for person in people:
+        if not isinstance(person, dict):
+            continue
+        pid = str(person.get("id") or "").strip()
+        disp = str(person.get("display_name") or "").strip()
+        if not pid or not disp:
+            continue
+
+        map_emails = {
+            str(e).strip().lower() for e in (person.get("emails") or []) if str(e).strip()
+        }
+        map_phone_keys = {
+            normalize_phone_key(str(p)) for p in (person.get("phones") or []) if str(p).strip()
+        }
+
+        matched: list[dict[str, Any]] = []
+        for c in remaining:
+            if c["id"] in consumed_ids:
+                continue
+            c_emails = {str(e).strip().lower() for e in (c.get("emails") or [])}
+            c_phone_keys = {normalize_phone_key(str(p)) for p in (c.get("phones") or [])}
+            if c["id"] == pid or (map_emails & c_emails) or (map_phone_keys & c_phone_keys):
+                matched.append(c)
+                consumed_ids.add(c["id"])
+
+        emails_set = set(map_emails)
+        phones: list[str] = []
+        phone_keys: set[str] = set()
+        for ph in person.get("phones") or []:
+            s = str(ph).strip()
+            k = normalize_phone_key(s)
+            if s and k and k not in phone_keys:
+                phone_keys.add(k)
+                phones.append(s)
+
+        aliases_list: list[str] = []
+        aliases_lower: set[str] = set()
+
+        def add_alias(val: str) -> None:
+            cleaned = val.strip()
+            if cleaned and cleaned.lower() != disp.lower() and cleaned.lower() not in aliases_lower:
+                aliases_lower.add(cleaned.lower())
+                aliases_list.append(cleaned)
+
+        for a in person.get("aliases") or []:
+            add_alias(str(a))
+
+        sources_set: set[str] = set()
+        tags_set: set[str] = set()
+        sync_targets_set: set[str] = {
+            str(t) for t in (person.get("sync_targets") or []) if t in {"iphone", "google", "carddav"}
+        }
+        conflicts: list[dict[str, Any]] = []
+        interaction_count = 0
+        last_interaction = ""
+        organization = ""
+        role = ""
+        location = ""
+
+        for m in matched:
+            for em in m.get("emails") or []:
+                emails_set.add(str(em).strip().lower())
+            for ph in m.get("phones") or []:
+                s = str(ph).strip()
+                k = normalize_phone_key(s)
+                if s and k and k not in phone_keys:
+                    phone_keys.add(k)
+                    phones.append(s)
+            if m.get("display_name"):
+                add_alias(str(m["display_name"]))
+            for a in m.get("aliases") or []:
+                add_alias(str(a))
+            sources_set.update(m.get("sources") or [])
+            tags_set.update(m.get("tags") or [])
+            if "iphone" in (m.get("sync_targets") or []):
+                sync_targets_set.add("iphone")
+            conflicts.extend(m.get("conflicts") or [])
+            interaction_count += int(m.get("interaction_count") or 0)
+            mi = str(m.get("last_interaction") or "")
+            if mi > last_interaction:
+                last_interaction = mi
+            if not organization and m.get("organization"):
+                organization = str(m["organization"])
+            if not role and m.get("role") and m.get("role") != "Email participant":
+                role = str(m["role"])
+            if not location and m.get("location"):
+                location = str(m["location"])
+
+        canonical: dict[str, Any] = {
+            "id": pid,
+            "display_name": disp,
+            "given_name": str(person.get("given_name") or "").strip(),
+            "middle_name": str(person.get("middle_name") or "").strip(),
+            "family_name": str(person.get("family_name") or "").strip(),
+            "nickname": str(person.get("nickname") or "").strip(),
+            "name_order": person.get("name_order") if person.get("name_order") in {"given_family", "family_given"} else "given_family",
+            "aliases": aliases_list,
+            "photo_tag": str(person.get("photo_tag") or disp).strip(),
+            "is_self": bool(person.get("is_self", False)),
+            "status": "curated",
+            "emails": sorted(emails_set),
+            "phones": phones,
+            "organization": organization,
+            "role": role,
+            "location": location,
+            "tags": sorted(tags_set - {"mbox-only", "auto-filtered"}),
+            "sync_targets": sorted(sync_targets_set),
+            "sources": sorted(sources_set or {"identity_map"}),
+            "last_interaction": last_interaction,
+            "interaction_count": interaction_count,
+            "warmth": compute_warmth(last_interaction, ref_dt, high_days, medium_days),
+            "conflicts": conflicts,
+        }
+        merged_out.append(canonical)
+        for em in canonical["emails"]:
+            email_to_contact_id[em] = pid
+
+    for c in remaining:
+        if c["id"] not in consumed_ids:
+            merged_out.append(c)
+
+    return merged_out
+
+
 def resolve_contacts(
     contact_sources: list[dict[str, Any]],
     messages: list[dict[str, Any]],
     rules: dict[str, dict[str, Any]],
     reference_date: datetime | None = None,
     photo_events: list[dict[str, Any]] | None = None,
+    identity_map: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     ref_dt = reference_date or datetime.now(timezone.utc)
     curation = rules["curation"]
@@ -353,6 +495,17 @@ def resolve_contacts(
             }
         )
 
+    # Apply explicit local identity map (collapses multiple emails/handles into one canonical person)
+    if identity_map:
+        contacts = apply_identity_map(
+            contacts=contacts,
+            identity_map=identity_map,
+            email_to_contact_id=email_to_contact_id,
+            ref_dt=ref_dt,
+            high_days=high_days,
+            medium_days=medium_days,
+        )
+
     # Link lookup tables for messaging participants and photo clusters (exact matches only)
     contact_by_id = {c["id"]: c for c in contacts}
     phone_to_contact_id: dict[str, str] = {}
@@ -362,9 +515,11 @@ def resolve_contacts(
             pkey = normalize_phone_key(ph)
             if pkey:
                 phone_to_contact_id[pkey] = c["id"]
-        norm_name = (c.get("display_name") or "").strip().lower()
-        if norm_name and c["status"] != "ignored":
-            name_to_contact_id[norm_name] = c["id"]
+        if c["status"] != "ignored":
+            for label in [c.get("display_name"), c.get("nickname"), c.get("photo_tag"), *(c.get("aliases") or [])]:
+                norm_name = (label or "").strip().lower()
+                if norm_name:
+                    name_to_contact_id[norm_name] = c["id"]
 
     def resolve_token_to_cid(token: str) -> str | None:
         cleaned = (token or "").strip()
@@ -475,6 +630,7 @@ def build_curated(
     reference_date: datetime | None = None,
 ) -> dict[str, Any]:
     rules = load_all_rules(rules_dir)
+    identity_map = load_identity_map(rules_dir)
     messages = read_jsonl(parsed_dir / "email" / "messages.jsonl")
     for plat in ("whatsapp", "viber", "zalo"):
         messages.extend(read_jsonl(parsed_dir / "messaging" / f"{plat}.jsonl"))
@@ -488,6 +644,7 @@ def build_curated(
         rules,
         reference_date,
         photo_events=photo_events,
+        identity_map=identity_map,
     )
     decisions = read_curation_decisions(state_dir / "curation-decisions.json")
     if decisions:

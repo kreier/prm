@@ -15,8 +15,13 @@
           <p class="subtitle">Local-first CRM for email, photos, contacts, and messaging</p>
         </div>
       </div>
-      <div id="mode-banner" class="mode-banner demo">
-        Loading dataset…
+      <div class="topbar-controls">
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle light or dark mode">
+          Dark Mode
+        </button>
+        <div id="mode-banner" class="mode-banner demo">
+          Loading dataset…
+        </div>
       </div>
     </header>
 
@@ -24,6 +29,7 @@
       <button class="tab active" data-view="overview" role="tab" aria-selected="true">Overview</button>
       <button class="tab" data-view="contacts" role="tab" aria-selected="false">Contacts &amp; Sync</button>
       <button class="tab" data-view="graph" role="tab" aria-selected="false">Relationship Graph</button>
+      <button class="tab" data-view="stats" role="tab" aria-selected="false">Statistics</button>
       <button class="tab" data-view="imports" role="tab" aria-selected="false">Imports &amp; Rules</button>
     </nav>
 
@@ -103,6 +109,10 @@
               <input id="edit-family-name" type="text" placeholder="e.g. Rivera" />
             </label>
             <label class="field">
+              <span>Nickname (optional)</span>
+              <input id="edit-nickname" type="text" placeholder="e.g. Ali" />
+            </label>
+            <label class="field">
               <span>Name Order</span>
               <select id="edit-name-order" class="status-select" style="padding: 0.45rem 0.65rem; font-size: 0.86rem;">
                 <option value="given_family">Given Middle Family (Western)</option>
@@ -127,6 +137,22 @@
           <div class="import-actions" style="margin-top: 0.85rem;">
             <button id="edit-save-btn" class="sync-btn on" type="button">Save Name &amp; Mapping</button>
             <button id="edit-cancel-btn" class="sync-btn" type="button">Cancel</button>
+          </div>
+          <div style="margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--border);">
+            <p class="muted small-note" style="margin-top: 0;">
+              <strong>Link / Merge duplicate into this person:</strong> Combines another email/handle record into this canonical contact, preserves its old display name as a searchable alias, and saves the mapping to <code>rules/overrides/identity_map.local.json</code> (gitignored).
+            </p>
+            <div class="import-form">
+              <label class="field">
+                <span>Duplicate contact to merge into this person</span>
+                <select id="merge-source-select" class="status-select" style="padding: 0.45rem 0.65rem; font-size: 0.86rem;">
+                  <option value="">Select duplicate contact…</option>
+                </select>
+              </label>
+              <div class="import-actions">
+                <button id="merge-contact-btn" class="sync-btn" type="button">Merge into this person</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -156,6 +182,39 @@
               Select a node in the graph to inspect channels, co-appearance evidence, and sync eligibility.
             </div>
           </div>
+        </div>
+      </section>
+
+      <section id="view-stats" class="view" role="tabpanel">
+        <div id="stats-kpi-grid" class="kpi-grid"></div>
+        <div class="two-col">
+          <div class="card">
+            <h2>Contacts &amp; Name Completeness</h2>
+            <p class="muted">Tracks canonical structured names, nicknames, aliases, photo tags, and sync status.</p>
+            <div id="stats-names" class="stack"></div>
+          </div>
+          <div class="card">
+            <h2>Sources &amp; Channels</h2>
+            <p class="muted">Distribution across email, messaging platforms, contact lists, and photo sidecars.</p>
+            <div id="stats-channels" class="stack"></div>
+          </div>
+        </div>
+        <div class="two-col" style="margin-top: 1rem;">
+          <div class="card">
+            <h2>Emails by Year &amp; Top Domains</h2>
+            <p id="stats-timeline-note" class="muted">Computed locally from ingested email archives.</p>
+            <div id="stats-years" class="stack"></div>
+          </div>
+          <div class="card">
+            <h2>Storage &amp; Archive Sizes</h2>
+            <p id="stats-storage-note" class="muted">Local workspace disk usage across raw, parsed, curated, and index layers.</p>
+            <div id="stats-storage" class="stack"></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top: 1rem;">
+          <h2>Most Active Contacts</h2>
+          <p class="muted">Top contacts ranked by total recorded interactions across linked emails and channels.</p>
+          <div id="stats-top-contacts" class="stack"></div>
         </div>
       </section>
 
@@ -196,6 +255,7 @@
             <div class="import-actions">
               <button id="export-emails-btn" class="sync-btn on" type="button">Export Emails (JSON)</button>
               <button id="export-contacts-btn" class="sync-btn on" type="button">Export Contacts (JSON)</button>
+              <button id="export-idmap-btn" class="sync-btn" type="button">Export Identity Map (JSON)</button>
             </div>
           </div>
         </div>

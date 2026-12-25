@@ -53,6 +53,19 @@ def load_all_rules(rules_dir: Path | None = None) -> dict[str, dict[str, Any]]:
     }
 
 
+def load_identity_map(rules_dir: Path | None = None) -> dict[str, Any]:
+    """Load local-only identity map from `rules/overrides/identity_map.local.json` if present."""
+    base_dir = rules_dir or Path("rules")
+    path = base_dir / "overrides" / "identity_map.local.json"
+    if not path.exists():
+        return {"version": 1, "people": []}
+    with path.open("r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    if not isinstance(data, dict) or not isinstance(data.get("people"), list):
+        return {"version": 1, "people": []}
+    return data
+
+
 def active_rule_summaries(rules_dir: Path | None = None) -> list[dict[str, str]]:
     """Return UI-friendly rule descriptors without exposing override contents."""
     base_dir = rules_dir or Path("rules")
@@ -81,4 +94,12 @@ def active_rule_summaries(rules_dir: Path | None = None) -> list[dict[str, str]]
                 "summary": summary,
             }
         )
+    id_map_exists = (base_dir / "overrides" / "identity_map.local.json").exists()
+    summaries.append(
+        {
+            "file": "rules/overrides/identity_map.local.json",
+            "scope": "local override (active)" if id_map_exists else "template: rules/identity_map.example.json",
+            "summary": "Links multiple email addresses, handles, nicknames, and canonical photo_tag to one person (ADR-0009).",
+        }
+    )
     return summaries

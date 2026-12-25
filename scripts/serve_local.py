@@ -34,13 +34,14 @@ from build_index import build_sqlite_index  # noqa: E402
 from export_data import export_contacts_payload, export_emails_payload  # noqa: E402
 from export_sync import export_dry_run_sync  # noqa: E402
 from import_mbox import ingest_mbox_directory, is_mbox_file  # noqa: E402
-from rules_loader import active_rule_summaries, load_rule_set  # noqa: E402
+from rules_loader import active_rule_summaries, load_identity_map, load_rule_set  # noqa: E402
 
 VALID_STATUSES = {"discovered", "candidate", "curated", "ignored"}
 VALID_SYNC_TARGETS = {"iphone", "google", "carddav"}
 VALID_NAME_ORDERS = {"given_family", "family_given"}
 NAME_STRING_FIELDS = ("display_name", "given_name", "middle_name", "family_name", "nickname", "photo_tag")
 CURATION_ROUTE_RE = re.compile(r"^/api/contacts/([A-Za-z0-9_-]+)/curation$")
+MERGE_ROUTE_RE = re.compile(r"^/api/contacts/([A-Za-z0-9_-]+)/merge$")
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 MAX_UPLOAD_BYTES = 512 * 1024 * 1024  # 512 MiB per uploaded mbox file
 SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -200,6 +201,188 @@ def run_mbox_import_and_rebuild(
     }
 
 
+def _dir_size_bytes(path: Path) -> int:
+    if not path.exists():
+        return 0
+    if path.is_file():
+        return path.stat().st_size
+    total = 0
+    for item in path.rglob("*"):
+        if item.is_file() and item.name not in {".gitkeep", "README.md"}:
+            try:
+                total += item.stat().st_size
+            except OSError:
+                continue
+    return total
+
+
+def compute_workspace_stats(
+    dataset: dict[str, Any],
+    repo_root: Path,
+    mode: str,
+) -> dict[str, Any]:
+    """Compute source, name-completeness, archive-size, and email statistics."""
+    contacts = dataset.get("contacts") or []
+    sources_counter: dict[str, int] = {}
+    unique_emails: set[str] = set()
+    unique_phones: set[str] = set()
+    total_aliases = 0
+
+    for c in contacts:
+        for src in c.get("sources") or []:
+            sources_counter[src] = sources_counter.get(src, 0) + 1
+        for em in c.get("emails") or []:
+            unique_emails.add(str(em).strip().lower())
+        for ph in c.get("phones") or []:
+            cleaned = re.sub(r"[^\d+]", "", str(ph))
+            if cleaned:
+                unique_phones.add(cleaned)
+        total_aliases += len(c.get("aliases") or [])
+
+    contact_stats = {
+        "total": len(contacts),
+        "curated": sum(1 for c in contacts if c.get("status") == "curated"),
+        "candidate": sum(1 for c in contacts if c.get("status") == "candidate"),
+        "discovered": sum(1 for c in contacts if c.get("status") == "discovered"),
+        "ignored": sum(1 for c in contacts if c.get("status") == "ignored"),
+        "is_self_count": sum(1 for c in contacts if c.get("is_self")),
+        "with_structured_name": sum(
+            1 for c in contacts if (c.get("given_name") or "").strip() or (c.get("family_name") or "").strip()
+        ),
+        "with_nickname": sum(1 for c in contacts if (c.get("nickname") or "").strip()),
+        "with_aliases": sum(1 for c in contacts if c.get("aliases")),
+        "with_photo_tag": sum(1 for c in contacts if (c.get("photo_tag") or "").strip()),
+        "with_phone": sum(1 for c in contacts if c.get("phones")),
+        "with_multiple_emails": sum(1 for c in contacts if len(c.get("emails") or []) > 1),
+        "iphone_synced": sum(1 for c in contacts if "iphone" in (c.get("sync_targets") or [])),
+        "with_conflicts": sum(1 for c in contacts if c.get("conflicts")),
+        "unique_email_addresses": len(unique_emails),
+        "unique_phone_numbers": len(unique_phones),
+        "total_aliases": total_aliases,
+    }
+
+    top_contacts = sorted(
+        [c for c in contacts if c.get("status") != "ignored"],
+        key=lambda c: (-int(c.get("interaction_count") or 0), str(c.get("display_name") or "").lower()),
+    )[:10]
+
+    email_stats: dict[str, Any] = {
+        "unique_messages": int((dataset.get("summary") or {}).get("unique_messages") or 0),
+        "with_attachments": 0,
+        "total_attachments": 0,
+        "by_year": {},
+        "by_account": {},
+        "top_domains": [],
+    }
+    storage_stats: dict[str, Any] = {
+        "available": False,
+        "folders": {},
+        "email_archives": [],
+        "total_bytes": 0,
+    }
+
+    if mode == "local_private":
+        messages_path = repo_root / "data" / "parsed" / "email" / "messages.jsonl"
+        by_year: dict[str, int] = {}
+        by_account: dict[str, int] = {}
+        domains: dict[str, int] = {}
+        unique_msgs = 0
+        with_att = 0
+        total_att = 0
+
+        if messages_path.exists():
+            with messages_path.open("r", encoding="utf-8") as handle:
+                for line in handle:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    msg = json.loads(line)
+                    unique_msgs += 1
+                    att_count = int(msg.get("attachment_count") or 0)
+                    if att_count > 0:
+                        with_att += 1
+                        total_att += att_count
+                    ts = str(msg.get("timestamp") or "")
+                    if len(ts) >= 4 and ts[:4].isdigit():
+                        yr = ts[:4]
+                        by_year[yr] = by_year.get(yr, 0) + 1
+                    seen_accts: set[str] = set()
+                    for src in msg.get("sources") or []:
+                        acct = str(src.get("account") or "").strip() or "(unlabeled)"
+                        if acct not in seen_accts:
+                            seen_accts.add(acct)
+                            by_account[acct] = by_account.get(acct, 0) + 1
+                    seen_domains: set[str] = set()
+                    for p in msg.get("participants") or []:
+                        if "@" in p:
+                            dom = p.split("@", 1)[1].strip().lower()
+                            if dom and dom not in seen_domains:
+                                seen_domains.add(dom)
+                                domains[dom] = domains.get(dom, 0) + 1
+
+        email_stats = {
+            "unique_messages": unique_msgs,
+            "with_attachments": with_att,
+            "total_attachments": total_att,
+            "by_year": dict(sorted(by_year.items())),
+            "by_account": dict(sorted(by_account.items(), key=lambda kv: (-kv[1], kv[0]))),
+            "top_domains": [
+                {"domain": dom, "count": cnt}
+                for dom, cnt in sorted(domains.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
+            ],
+        }
+
+        folders = {
+            "raw_email": _dir_size_bytes(repo_root / "data" / "raw" / "email"),
+            "raw_contacts": _dir_size_bytes(repo_root / "data" / "raw" / "contacts"),
+            "raw_messaging": _dir_size_bytes(repo_root / "data" / "raw" / "messaging"),
+            "raw_photos": _dir_size_bytes(repo_root / "data" / "raw" / "photos"),
+            "parsed": _dir_size_bytes(repo_root / "data" / "parsed"),
+            "curated": _dir_size_bytes(repo_root / "data" / "curated"),
+            "sqlite_index": _dir_size_bytes(repo_root / "data" / "state" / "prm.sqlite"),
+        }
+        email_archives: list[dict[str, Any]] = []
+        manifest_path = repo_root / "data" / "state" / "email-manifest.json"
+        if manifest_path.exists():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            for fname, meta in sorted((manifest.get("files") or {}).items()):
+                email_archives.append(
+                    {
+                        "file": fname,
+                        "account": meta.get("account") or "",
+                        "size_bytes": int(meta.get("size_bytes") or 0),
+                        "messages_seen": int(meta.get("messages_seen") or 0),
+                        "new_unique_added": int(meta.get("new_unique_added") or 0),
+                        "duplicates_merged": int(meta.get("duplicates_merged") or 0),
+                    }
+                )
+        storage_stats = {
+            "available": True,
+            "folders": folders,
+            "email_archives": email_archives,
+            "total_bytes": sum(folders.values()),
+        }
+
+    return {
+        "mode": mode,
+        "contacts": contact_stats,
+        "channels": dict(sorted(sources_counter.items(), key=lambda kv: (-kv[1], kv[0]))),
+        "emails": email_stats,
+        "storage": storage_stats,
+        "top_contacts": [
+            {
+                "id": c.get("id"),
+                "display_name": c.get("display_name"),
+                "interaction_count": int(c.get("interaction_count") or 0),
+                "email_count": len(c.get("emails") or []),
+                "sources": c.get("sources") or [],
+                "is_self": bool(c.get("is_self")),
+            }
+            for c in top_contacts
+        ],
+    }
+
+
 def apply_contact_curation_update(
     contact_id: str,
     payload: dict[str, Any],
@@ -303,6 +486,141 @@ def apply_contact_curation_update(
     return target_contact
 
 
+def merge_contacts_in_identity_map(
+    target_id: str,
+    source_id: str,
+    data_file: Path,
+    rules_dir: Path,
+    repo_root: Path,
+) -> dict[str, Any]:
+    """Merge `source_id` into `target_id` inside rules/overrides/identity_map.local.json and rebuild."""
+    if target_id == source_id:
+        raise ValueError("Cannot merge a contact into itself.")
+    if not data_file.exists():
+        raise FileNotFoundError(f"Dataset file not found: {data_file}")
+
+    dataset = json.loads(data_file.read_text(encoding="utf-8"))
+    contacts = dataset.get("contacts", [])
+    target = next((c for c in contacts if c.get("id") == target_id), None)
+    source = next((c for c in contacts if c.get("id") == source_id), None)
+    if target is None:
+        raise KeyError(f"Unknown target contact id: {target_id}")
+    if source is None:
+        raise KeyError(f"Unknown source contact id: {source_id}")
+
+    id_map = load_identity_map(rules_dir)
+    people = list(id_map.get("people") or [])
+
+    target_emails = {str(e).strip().lower() for e in (target.get("emails") or []) if str(e).strip()}
+    source_emails = {str(e).strip().lower() for e in (source.get("emails") or []) if str(e).strip()}
+
+    def find_person(cid: str, emails: set[str]) -> dict[str, Any] | None:
+        for p in people:
+            if p.get("id") == cid:
+                return p
+            pe = {str(e).strip().lower() for e in (p.get("emails") or [])}
+            if emails & pe:
+                return p
+        return None
+
+    target_entry = find_person(target_id, target_emails)
+    source_entry = find_person(source_id, source_emails)
+
+    if target_entry is None:
+        target_entry = {
+            "id": target["id"],
+            "display_name": target["display_name"],
+            "given_name": target.get("given_name", ""),
+            "middle_name": target.get("middle_name", ""),
+            "family_name": target.get("family_name", ""),
+            "nickname": target.get("nickname", ""),
+            "name_order": target.get("name_order", "given_family"),
+            "photo_tag": target.get("photo_tag") or target["display_name"],
+            "is_self": bool(target.get("is_self", False)),
+            "emails": sorted(target_emails),
+            "phones": list(target.get("phones") or []),
+            "aliases": list(target.get("aliases") or []),
+            "sync_targets": list(target.get("sync_targets") or []),
+        }
+        people.append(target_entry)
+
+    # Absorb emails, phones, old display name, and aliases from source (and any existing source entry)
+    merged_emails = {str(e).strip().lower() for e in (target_entry.get("emails") or []) if str(e).strip()}
+    merged_emails.update(target_emails)
+    merged_emails.update(source_emails)
+
+    merged_phones: list[str] = []
+    seen_phones: set[str] = set()
+    for ph in [*(target_entry.get("phones") or []), *(target.get("phones") or []), *(source.get("phones") or [])]:
+        s = str(ph).strip()
+        k = re.sub(r"[^\d+]", "", s)
+        if s and k and k not in seen_phones:
+            seen_phones.add(k)
+            merged_phones.append(s)
+
+    disp_low = str(target_entry.get("display_name") or "").strip().lower()
+    merged_aliases: list[str] = []
+    seen_aliases: set[str] = set()
+
+    def add_alias(val: Any) -> None:
+        cleaned = str(val or "").strip()
+        if cleaned and cleaned.lower() != disp_low and cleaned.lower() not in seen_aliases:
+            seen_aliases.add(cleaned.lower())
+            merged_aliases.append(cleaned)
+
+    for a in [
+        *(target_entry.get("aliases") or []),
+        *(target.get("aliases") or []),
+        source.get("display_name"),
+        source.get("nickname"),
+        *(source.get("aliases") or []),
+    ]:
+        add_alias(a)
+
+    merged_targets = sorted(
+        set(target_entry.get("sync_targets") or []) | set(target.get("sync_targets") or [])
+    )
+
+    if source_entry is not None and source_entry is not target_entry:
+        for e in source_entry.get("emails") or []:
+            if str(e).strip():
+                merged_emails.add(str(e).strip().lower())
+        for a in [source_entry.get("display_name"), source_entry.get("nickname"), *(source_entry.get("aliases") or [])]:
+            add_alias(a)
+        people = [p for p in people if p is not source_entry]
+
+    target_entry["emails"] = sorted(merged_emails)
+    target_entry["phones"] = merged_phones
+    target_entry["aliases"] = merged_aliases
+    target_entry["sync_targets"] = merged_targets
+
+    out_map = {
+        "version": 1,
+        "description": "Local-only identity map (gitignored). Linked via Web UI or manual editing.",
+        "people": people,
+    }
+    id_map_path = rules_dir / "overrides" / "identity_map.local.json"
+    _atomic_write_json(id_map_path, out_map)
+
+    parsed_dir = repo_root / "data" / "parsed"
+    state_dir = repo_root / "data" / "state"
+    curated_dir = data_file.parent
+    summary = build_curated(
+        parsed_dir=parsed_dir,
+        state_dir=state_dir,
+        out_dir=curated_dir,
+        rules_dir=rules_dir,
+        dataset_mode="local_private",
+    )
+    index_stats = build_sqlite_index(parsed_dir, curated_dir, state_dir / "prm.sqlite")
+    return {
+        "merged_person": target_entry,
+        "summary": summary,
+        "index": index_stats,
+        "identity_map_path": "rules/overrides/identity_map.local.json",
+    }
+
+
 class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(
         self,
@@ -391,6 +709,16 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(200, report)
             return
 
+        if parsed_path == "/api/stats":
+            try:
+                data = self._load_active_dataset()
+            except FileNotFoundError:
+                self._send_json(404, {"error": "Dataset file not found"})
+                return
+            stats = compute_workspace_stats(data, self._repo_root, self._mode)
+            self._send_json(200, stats)
+            return
+
         if parsed_path == "/api/export/emails":
             if self._mode != "local_private":
                 self._send_json(403, {"error": "Email export endpoint is disabled in synthetic_demo mode."})
@@ -412,6 +740,14 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
             payload = export_contacts_payload(data.get("contacts", []), messages_path, account=account)
             slug = sanitize_account_subdir(account) if account else "all"
             self._send_json_download(payload, f"prm-contacts-{slug}.json")
+            return
+
+        if parsed_path == "/api/export/identity-map":
+            if self._mode != "local_private":
+                self._send_json(403, {"error": "Identity map export is disabled in synthetic_demo mode."})
+                return
+            payload = load_identity_map(self._rules_dir)
+            self._send_json_download(payload, "prm-identity-map.json")
             return
 
         super().do_GET()
@@ -444,6 +780,30 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(400, {"error": str(exc)})
                 return
             self._send_json(200, {"contact": updated})
+            return
+
+        merge_match = MERGE_ROUTE_RE.match(parsed_path)
+        if merge_match:
+            target_id = merge_match.group(1)
+            try:
+                body = self._read_json_body()
+                source_id = str(body.get("source_contact_id") or "").strip()
+                if not source_id:
+                    raise ValueError("source_contact_id is required.")
+                result = merge_contacts_in_identity_map(
+                    target_id=target_id,
+                    source_id=source_id,
+                    data_file=self._data_file,
+                    rules_dir=self._rules_dir,
+                    repo_root=self._repo_root,
+                )
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc)})
+                return
+            except (ValueError, json.JSONDecodeError) as exc:
+                self._send_json(400, {"error": str(exc)})
+                return
+            self._send_json(200, result)
             return
 
         if parsed_path == "/api/import/mbox/upload":

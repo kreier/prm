@@ -9,10 +9,15 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from build_curated import build_curated  # noqa: E402
+from build_index import build_sqlite_index, search_contacts  # noqa: E402
 from export_data import export_contacts_payload, export_emails_payload  # noqa: E402
 from export_sync import render_vcard  # noqa: E402
 from import_mbox import ingest_mbox_directory  # noqa: E402
-from serve_local import apply_contact_curation_update  # noqa: E402
+from serve_local import (  # noqa: E402
+    apply_contact_curation_update,
+    compute_workspace_stats,
+    merge_contacts_in_identity_map,
+)
 
 
 class TestExportAndNames(unittest.TestCase):
@@ -70,9 +75,9 @@ class TestExportAndNames(unittest.TestCase):
     def test_structured_name_aliases_and_is_self_persist_across_rebuild(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
-            parsed_dir = base / "parsed"
-            state_dir = base / "state"
-            curated_dir = base / "curated"
+            parsed_dir = base / "data" / "parsed"
+            state_dir = base / "data" / "state"
+            curated_dir = base / "data" / "curated"
             dataset_file = curated_dir / "dataset.json"
             decisions_file = state_dir / "curation-decisions.json"
 
@@ -134,6 +139,109 @@ class TestExportAndNames(unittest.TestCase):
             vcard = render_vcard(rebuilt_alice, uid="test-uid")
             self.assertIn("N:Rivera;Alice;Marie;;", vcard)
             self.assertIn("NICKNAME:Ali", vcard)
+
+    def test_identity_map_merges_multiple_emails_and_fts5_searches_aliases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            rules_dir = base / "rules"
+            (rules_dir / "overrides").mkdir(parents=True)
+            for name in ("ingestion", "curation", "contact_sync"):
+                (rules_dir / f"{name}.default.json").write_text(
+                    (REPO_ROOT / "rules" / f"{name}.default.json").read_text(encoding="utf-8"),
+                    encoding="utf-8",
+                )
+
+            parsed_dir = base / "data" / "parsed"
+            state_dir = base / "data" / "state"
+            curated_dir = base / "data" / "curated"
+            dataset_file = curated_dir / "dataset.json"
+
+            # Synthetic mbox with handle-style address + another address for the same person
+            raw_dir = base / "raw"
+            raw_dir.mkdir()
+            (raw_dir / "INBOX").write_text(
+                "From alice-handle@example.com Mon Jan 05 09:00:00 2026\n"
+                "From: alice-handle <alice-handle@example.com>\n"
+                "To: Ben Chen <ben@example.org>\n"
+                "Subject: Hello from old handle\n"
+                "Date: Mon, 05 Jan 2026 09:00:00 +0000\n"
+                "Message-ID: <m-101@example.com>\n\n"
+                "Hi Ben!\n\n"
+                "From alice@example.com Tue Jan 06 09:00:00 2026\n"
+                "From: Alice Rivera <alice@example.com>\n"
+                "To: alice-handle@example.com\n"
+                "Subject: Forwarding to myself\n"
+                "Date: Tue, 06 Jan 2026 09:00:00 +0000\n"
+                "Message-ID: <m-102@example.com>\n\n"
+                "Note to self.\n",
+                encoding="utf-8",
+            )
+
+            ingest_mbox_directory(raw_dir, parsed_dir / "email", state_dir / "email-manifest.json")
+            build_curated(
+                parsed_dir=parsed_dir,
+                state_dir=state_dir,
+                out_dir=curated_dir,
+                rules_dir=rules_dir,
+                dataset_mode="local_private",
+                reference_date=datetime(2026, 2, 10, tzinfo=timezone.utc),
+            )
+
+            dataset = json.loads(dataset_file.read_text(encoding="utf-8"))
+            alice_main = next(c for c in dataset["contacts"] if "alice@example.com" in c["emails"])
+            alice_alt = next(c for c in dataset["contacts"] if "alice-handle@example.com" in c["emails"])
+
+            # Give canonical contact proper name, nickname, photo_tag, and is_self
+            apply_contact_curation_update(
+                contact_id=alice_main["id"],
+                payload={
+                    "display_name": "Alice Rivera",
+                    "given_name": "Alice",
+                    "family_name": "Rivera",
+                    "nickname": "Ali",
+                    "photo_tag": "Alice Rivera",
+                    "is_self": True,
+                },
+                data_file=dataset_file,
+                decisions_file=state_dir / "curation-decisions.json",
+            )
+
+            # Merge old handle contact into canonical Alice
+            res = merge_contacts_in_identity_map(
+                target_id=alice_main["id"],
+                source_id=alice_alt["id"],
+                data_file=dataset_file,
+                rules_dir=rules_dir,
+                repo_root=base,
+            )
+            self.assertEqual(res["merged_person"]["emails"], ["alice-handle@example.com", "alice@example.com"])
+            self.assertTrue((rules_dir / "overrides" / "identity_map.local.json").exists())
+
+            rebuilt = json.loads(dataset_file.read_text(encoding="utf-8"))
+            # Should now be 2 contacts total (Alice + Ben), not 3
+            self.assertEqual(len(rebuilt["contacts"]), 2)
+            alice_merged = next(c for c in rebuilt["contacts"] if c["id"] == alice_main["id"])
+            self.assertEqual(alice_merged["nickname"], "Ali")
+            self.assertTrue(alice_merged["is_self"])
+            self.assertIn("Alice-Handle", alice_merged["aliases"])
+            # No self-loop edge from Alice emailing her own secondary address
+            self.assertFalse(any(e["source"] == e["target"] for e in rebuilt["edges"]))
+
+            # FTS5 contact search finds Alice by nickname, old handle alias, and secondary email
+            db_path = state_dir / "prm.sqlite"
+            build_sqlite_index(parsed_dir, curated_dir, db_path)
+            self.assertEqual(len(search_contacts(db_path, "Ali")), 1)
+            self.assertEqual(len(search_contacts(db_path, '"Alice-Handle"')), 1)
+            self.assertEqual(len(search_contacts(db_path, '"alice-handle@example.com"')), 1)
+
+            stats = compute_workspace_stats(rebuilt, base, "local_private")
+            self.assertEqual(stats["emails"]["unique_messages"], 2)
+            self.assertEqual(stats["emails"]["by_year"]["2026"], 2)
+            self.assertEqual(stats["contacts"]["with_nickname"], 1)
+            self.assertEqual(stats["contacts"]["is_self_count"], 1)
+            self.assertTrue(stats["storage"]["available"])
+            self.assertGreater(stats["storage"]["total_bytes"], 0)
+            self.assertEqual(len(stats["storage"]["email_archives"]), 1)
 
 
 if __name__ == "__main__":

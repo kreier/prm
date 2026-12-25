@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "description": "Synthetic template. Copy to rules/overrides/identity_map.local.json (gitignored) to link multiple email addresses, handles, and nicknames to one canonical person.",
+  "people": [
+    {
+      "id": "person-alice",
+      "display_name": "Alice Rivera",
+      "given_name": "Alice",
+      "middle_name": "",
+      "family_name": "Rivera",
+      "nickname": "Ali",
+      "name_order": "given_family",
+      "photo_tag": "Alice Rivera",
+      "is_self": true,
+      "emails": [
+        "alice@example.com",
+        "alice-travel@example.org",
+        "arivera-old@example.net"
+      ],
+      "phones": ["+1-555-0101"],
+      "aliases": ["Rivera", "arivera-old", "A. Rivera"],
+      "sync_targets": []
+    }
+  ]
+}

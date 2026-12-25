@@ -1,6 +1,6 @@
 # ADR-0009: Canonical IDs, Structured Multilingual Names, and Alias Mapping
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-25
 - **Deciders:** Repository Owner
 

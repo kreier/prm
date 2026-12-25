@@ -10,8 +10,9 @@ A local-first Personal Relationship Manager (PRM) designed like a personal CRM �
 - **Incremental, Idempotent Ingestion** — Add a newer `.mbox` backup alongside older backups in `data/raw/email/` and re-run ingestion without duplicating messages or losing history.
 - **Multi-Source Contact Curation & Selective Sync** — Merge contacts from Apple/iCloud, Google Contacts, vCards, and discovered email senders into a PRM master graph while keeping external targets (like your iPhone contact list) strictly opt-in.
 - **Photo & Geolocation Signals** — Ingest local face-cluster sidecars, timestamps, and geolocation metadata (never raw images or biometrics in git) to map co-appearances and shared events.
-- **Localhost Web UI + GitHub Pages Demo** — Run the same web interface locally on your private data or publish it on GitHub Pages backed exclusively by synthetic example data from `examples/curated/demo-dataset.json`.
-- **Agentic Repository & ADRs** — Structured instructions in [AGENTS.md](AGENTS.md), Architecture Decision Records in [docs/adr/](docs/adr/README.md), and automated CI guardrails in `.github/workflows/`.
+- **Localhost Web UI + GitHub Pages Demo** — Five-tab interface (**Overview**, **Contacts & Sync**, **Relationship Graph**, **Statistics**, **Imports & Rules**) with **Light / Dark mode**, running locally on your private data or on GitHub Pages backed exclusively by synthetic example data from `examples/curated/demo-dataset.json`.
+- **Canonical Identity Mapping & Selective Export** — Merge multiple email addresses/handles into one person via `rules/overrides/identity_map.local.json` (template: [rules/identity_map.example.json](rules/identity_map.example.json)), edit structured names/nicknames/`photo_tag`/`is_self`, and export scoped JSON for emails, contacts, or your identity map.
+- **Agentic Repository & ADRs** — Structured instructions in [AGENTS.md](AGENTS.md), Architecture Decision Records (`0001`–`0009`) in [docs/adr/](docs/adr/README.md), [CHANGELOG.md](CHANGELOG.md), and automated CI guardrails in `.github/workflows/`.
 
 ## Repository Layout
 

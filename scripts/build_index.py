@@ -57,6 +57,13 @@ def build_sqlite_index(
             CREATE TABLE contacts (
                 id TEXT PRIMARY KEY,
                 display_name TEXT NOT NULL,
+                given_name TEXT,
+                middle_name TEXT,
+                family_name TEXT,
+                nickname TEXT,
+                aliases_json TEXT NOT NULL,
+                photo_tag TEXT,
+                is_self INTEGER NOT NULL DEFAULT 0,
                 status TEXT NOT NULL,
                 emails_json TEXT NOT NULL,
                 phones_json TEXT NOT NULL,
@@ -69,6 +76,17 @@ def build_sqlite_index(
                 interaction_count INTEGER NOT NULL DEFAULT 0,
                 warmth TEXT,
                 conflicts_json TEXT NOT NULL
+            );
+
+            CREATE VIRTUAL TABLE contacts_fts USING fts5(
+                id UNINDEXED,
+                display_name,
+                nickname,
+                aliases,
+                photo_tag,
+                emails,
+                phones,
+                organization
             );
 
             CREATE TABLE interactions (
@@ -111,20 +129,32 @@ def build_sqlite_index(
         )
 
         for c in contacts:
+            aliases = c.get("aliases", [])
+            emails = c.get("emails", [])
+            phones = c.get("phones", [])
             conn.execute(
                 """
                 INSERT INTO contacts (
-                    id, display_name, status, emails_json, phones_json,
-                    organization, role, location, sync_targets_json, sources_json,
-                    last_interaction, interaction_count, warmth, conflicts_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    id, display_name, given_name, middle_name, family_name,
+                    nickname, aliases_json, photo_tag, is_self, status,
+                    emails_json, phones_json, organization, role, location,
+                    sync_targets_json, sources_json, last_interaction,
+                    interaction_count, warmth, conflicts_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     c["id"],
                     c["display_name"],
+                    c.get("given_name", ""),
+                    c.get("middle_name", ""),
+                    c.get("family_name", ""),
+                    c.get("nickname", ""),
+                    json.dumps(aliases),
+                    c.get("photo_tag", ""),
+                    1 if c.get("is_self") else 0,
                     c["status"],
-                    json.dumps(c.get("emails", [])),
-                    json.dumps(c.get("phones", [])),
+                    json.dumps(emails),
+                    json.dumps(phones),
                     c.get("organization", ""),
                     c.get("role", ""),
                     c.get("location", ""),
@@ -134,6 +164,23 @@ def build_sqlite_index(
                     int(c.get("interaction_count", 0)),
                     c.get("warmth", "low"),
                     json.dumps(c.get("conflicts", [])),
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO contacts_fts (
+                    id, display_name, nickname, aliases, photo_tag, emails, phones, organization
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    c["id"],
+                    c["display_name"],
+                    c.get("nickname", ""),
+                    " ".join(aliases),
+                    c.get("photo_tag", ""),
+                    " ".join(emails),
+                    " ".join(phones),
+                    c.get("organization", ""),
                 ),
             )
 
@@ -227,6 +274,26 @@ def search_interactions(db_path: Path, query: str) -> list[dict[str, str]]:
             JOIN interactions i ON i.canonical_id = f.canonical_id
             WHERE interactions_fts MATCH ?
             ORDER BY i.timestamp DESC
+            """,
+            (query,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def search_contacts(db_path: Path, query: str) -> list[dict[str, Any]]:
+    """Search contacts across display name, nickname, aliases, photo_tag, emails, and phones."""
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            """
+            SELECT c.id, c.display_name, c.nickname, c.aliases_json, c.emails_json, c.photo_tag, c.is_self
+            FROM contacts_fts f
+            JOIN contacts c ON c.id = f.id
+            WHERE contacts_fts MATCH ?
+            ORDER BY c.interaction_count DESC
             """,
             (query,),
         ).fetchall()

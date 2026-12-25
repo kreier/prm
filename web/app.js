@@ -10,6 +10,47 @@ const state = {
   statusOverrides: new Map(),
 };
 
+function applyTheme(theme) {
+  const root = document.documentElement;
+  root.setAttribute("data-theme", theme);
+  const btn = document.getElementById("theme-toggle");
+  if (btn) {
+    btn.textContent = theme === "dark" ? "Light Mode" : "Dark Mode";
+  }
+}
+
+function initTheme() {
+  let saved = null;
+  try {
+    saved = window.localStorage.getItem("prm-theme");
+  } catch {
+    saved = null;
+  }
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  applyTheme(saved === "dark" || saved === "light" ? saved : (prefersDark ? "dark" : "light"));
+
+  const btn = document.getElementById("theme-toggle");
+  if (btn) {
+    btn.addEventListener("click", () => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      applyTheme(next);
+      try {
+        window.localStorage.setItem("prm-theme", next);
+      } catch {
+        // ignore storage errors
+      }
+    });
+  }
+}
+
+function formatBytes(bytes) {
+  const val = Number(bytes || 0);
+  if (val < 1024) return `${val} B`;
+  if (val < 1024 * 1024) return `${(val / 1024).toFixed(1)} KB`;
+  if (val < 1024 * 1024 * 1024) return `${(val / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(val / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -144,8 +185,14 @@ function matchesFilter(contact) {
   if (q) {
     const haystack = [
       contact.display_name,
+      contact.given_name,
+      contact.middle_name,
+      contact.family_name,
+      contact.nickname,
+      contact.photo_tag,
       contact.organization,
       contact.location,
+      ...(contact.aliases || []),
       ...(contact.emails || []),
       ...(contact.phones || []),
       ...(contact.tags || []),
@@ -220,8 +267,8 @@ function renderContacts() {
       return `
       <tr>
         <td>
-          <strong>${escapeHtml(c.display_name)}</strong>${c.is_self ? ' <span class="badge curated">Me</span>' : ""}<br/>
-          <span class="muted">${escapeHtml((c.emails || [])[0] || "No email")}${c.location ? " · " + escapeHtml(c.location) : ""}</span>
+          <strong>${escapeHtml(c.display_name)}</strong>${c.nickname ? ` <span class="muted">(${escapeHtml(c.nickname)})</span>` : ""}${c.is_self ? ' <span class="badge curated">Me</span>' : ""}<br/>
+          <span class="muted">${escapeHtml((c.emails || [])[0] || "No email")}${(c.emails || []).length > 1 ? ` (+${c.emails.length - 1} more)` : ""}${c.location ? " · " + escapeHtml(c.location) : ""}</span>
           ${(c.aliases || []).length ? `<br/><span class="muted">Aliases: ${escapeHtml(c.aliases.join(", "))}</span>` : ""}
         </td>
         <td>
@@ -461,9 +508,9 @@ function renderGraph() {
       const b = positions.get(e.target);
       if (!a || !b) return "";
       const active = state.selectedNodeId === e.source || state.selectedNodeId === e.target;
-      const stroke = active ? "#2563eb" : "#cbd5e1";
+      const stroke = active ? "var(--primary)" : "var(--edge-stroke)";
       const width = Math.max(1.5, e.weight * 5);
-      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" opacity="${active ? 0.95 : 0.75}" />`;
+      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" opacity="${active ? 0.95 : 0.8}" />`;
     })
     .join("");
 
@@ -474,7 +521,7 @@ function renderGraph() {
       const fill = isIphoneSynced(c) ? "#0f766e" : getContactStatus(c) === "curated" ? "#2563eb" : "#64748b";
       return `
       <g class="graph-node" data-node-id="${escapeHtml(c.id)}" transform="translate(${p.x}, ${p.y})">
-        <circle r="${isSelected ? 22 : 17}" fill="${fill}" stroke="${isSelected ? "#111827" : "#ffffff"}" stroke-width="${isSelected ? 3 : 2}" />
+        <circle r="${isSelected ? 22 : 17}" fill="${fill}" stroke="${isSelected ? "var(--node-selected-stroke)" : "var(--node-stroke)"}" stroke-width="${isSelected ? 3 : 2}" />
         <text text-anchor="middle" y="34">${escapeHtml(c.display_name.split(" ")[0])}</text>
       </g>`;
     })
@@ -565,12 +612,55 @@ function openContactEditor(contactId) {
   document.getElementById("edit-given-name").value = contact.given_name || "";
   document.getElementById("edit-middle-name").value = contact.middle_name || "";
   document.getElementById("edit-family-name").value = contact.family_name || "";
+  document.getElementById("edit-nickname").value = contact.nickname || "";
   document.getElementById("edit-name-order").value = contact.name_order || "given_family";
   document.getElementById("edit-aliases").value = (contact.aliases || []).join(", ");
   document.getElementById("edit-photo-tag").value = contact.photo_tag || contact.display_name || "";
   document.getElementById("edit-is-self").checked = Boolean(contact.is_self);
+
+  const mergeSelect = document.getElementById("merge-source-select");
+  if (mergeSelect) {
+    const others = state.dataset.contacts
+      .filter((c) => c.id !== contactId)
+      .sort((a, b) => a.display_name.localeCompare(b.display_name));
+    mergeSelect.innerHTML =
+      `<option value="">Select duplicate contact…</option>` +
+      others
+        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.display_name)} — ${escapeHtml((c.emails || [])[0] || c.id)}</option>`)
+        .join("");
+  }
+  const mergeBtn = document.getElementById("merge-contact-btn");
+  if (mergeBtn) mergeBtn.disabled = !state.writable;
+  if (mergeSelect) mergeSelect.disabled = !state.writable;
+
   card.hidden = false;
   card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function handleMergeContact() {
+  const targetId = state.editingContactId;
+  const mergeSelect = document.getElementById("merge-source-select");
+  const sourceId = (mergeSelect?.value || "").trim();
+  if (!state.writable) {
+    showToast("Start the server with --local to merge contacts into identity_map.local.json.", true);
+    return;
+  }
+  if (!targetId || !sourceId) {
+    showToast("Choose a duplicate contact to merge first.", true);
+    return;
+  }
+  try {
+    await fetchJson(`/api/contacts/${encodeURIComponent(targetId)}/merge`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source_contact_id: sourceId }),
+    });
+    await refreshAllViews();
+    openContactEditor(targetId);
+    showToast("Merged duplicate contact into rules/overrides/identity_map.local.json and rebuilt database.");
+  } catch (err) {
+    showToast(`Merge failed: ${err.message}`, true);
+  }
 }
 
 async function saveContactEditor() {
@@ -581,6 +671,7 @@ async function saveContactEditor() {
   const givenName = document.getElementById("edit-given-name").value.trim();
   const middleName = document.getElementById("edit-middle-name").value.trim();
   const familyName = document.getElementById("edit-family-name").value.trim();
+  const nickname = document.getElementById("edit-nickname").value.trim();
   const nameOrder = document.getElementById("edit-name-order").value;
   const aliases = document
     .getElementById("edit-aliases")
@@ -606,6 +697,7 @@ async function saveContactEditor() {
     given_name: givenName,
     middle_name: middleName,
     family_name: familyName,
+    nickname,
     name_order: nameOrder,
     aliases,
     photo_tag: photoTag || computedDisplay,
@@ -719,6 +811,184 @@ async function handleExportJson(kind) {
   showImportToast(`Downloaded demo ${kind} JSON preview.`);
 }
 
+function buildBarList(entries, formatLabel) {
+  if (!entries.length) {
+    return `<div class="item-box muted" style="margin:0;">No data available yet.</div>`;
+  }
+  const maxVal = Math.max(1, ...entries.map(([, val]) => Number(val || 0)));
+  return entries
+    .map(([label, val]) => {
+      const pct = Math.max(2, Math.round((Number(val || 0) / maxVal) * 100));
+      return `
+      <div class="stat-bar-row">
+        <span>${escapeHtml(label)}</span>
+        <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${pct}%"></div></div>
+        <span class="stat-val">${escapeHtml(formatLabel ? formatLabel(val) : val)}</span>
+      </div>`;
+    })
+    .join("");
+}
+
+function buildClientStats() {
+  const contacts = state.dataset.contacts || [];
+  const channels = {};
+  const emails = new Set();
+  const phones = new Set();
+  let totalAliases = 0;
+
+  for (const c of contacts) {
+    for (const s of c.sources || []) channels[s] = (channels[s] || 0) + 1;
+    for (const e of c.emails || []) emails.add(String(e).toLowerCase());
+    for (const p of c.phones || []) phones.add(String(p));
+    totalAliases += (c.aliases || []).length;
+  }
+
+  return {
+    mode: state.mode,
+    contacts: {
+      total: contacts.length,
+      curated: contacts.filter((c) => getContactStatus(c) === "curated").length,
+      candidate: contacts.filter((c) => getContactStatus(c) === "candidate").length,
+      discovered: contacts.filter((c) => getContactStatus(c) === "discovered").length,
+      ignored: contacts.filter((c) => getContactStatus(c) === "ignored").length,
+      is_self_count: contacts.filter((c) => c.is_self).length,
+      with_structured_name: contacts.filter((c) => c.given_name || c.family_name).length,
+      with_nickname: contacts.filter((c) => c.nickname).length,
+      with_aliases: contacts.filter((c) => (c.aliases || []).length > 0).length,
+      with_photo_tag: contacts.filter((c) => c.photo_tag).length,
+      with_phone: contacts.filter((c) => (c.phones || []).length > 0).length,
+      with_multiple_emails: contacts.filter((c) => (c.emails || []).length > 1).length,
+      iphone_synced: contacts.filter((c) => isIphoneSynced(c)).length,
+      with_conflicts: contacts.filter((c) => (c.conflicts || []).length > 0).length,
+      unique_email_addresses: emails.size,
+      unique_phone_numbers: phones.size,
+      total_aliases: totalAliases,
+    },
+    channels,
+    emails: {
+      unique_messages: state.dataset.summary?.unique_messages || 0,
+      with_attachments: 0,
+      total_attachments: 0,
+      by_year: {},
+      by_account: {},
+      top_domains: [],
+    },
+    storage: { available: false, folders: {}, email_archives: [], total_bytes: 0 },
+    top_contacts: [...contacts]
+      .filter((c) => getContactStatus(c) !== "ignored")
+      .sort((a, b) => (b.interaction_count || 0) - (a.interaction_count || 0))
+      .slice(0, 10)
+      .map((c) => ({
+        display_name: c.display_name,
+        interaction_count: c.interaction_count || 0,
+        email_count: (c.emails || []).length,
+        sources: c.sources || [],
+        is_self: Boolean(c.is_self),
+      })),
+  };
+}
+
+async function renderStats() {
+  let stats = null;
+  if (state.mode === "local_private") {
+    try {
+      stats = await fetchJson("/api/stats");
+    } catch {
+      stats = buildClientStats();
+    }
+  } else {
+    stats = buildClientStats();
+  }
+
+  const cs = stats.contacts;
+  const em = stats.emails;
+  const st = stats.storage;
+
+  const kpis = [
+    { label: "Unique Emails / Messages", value: em.unique_messages },
+    { label: "Unique Email Addresses", value: cs.unique_email_addresses },
+    { label: "Unique Phone Numbers", value: cs.unique_phone_numbers },
+    { label: "Aliases Mapped", value: cs.total_aliases },
+    { label: "With Attachments", value: em.with_attachments || 0 },
+    { label: "Workspace Size", value: st.available ? formatBytes(st.total_bytes) : "Demo" },
+  ];
+
+  document.getElementById("stats-kpi-grid").innerHTML = kpis
+    .map(
+      (k) => `
+      <div class="kpi">
+        <div class="label">${escapeHtml(k.label)}</div>
+        <div class="value">${escapeHtml(k.value)}</div>
+      </div>`
+    )
+    .join("");
+
+  const totalBase = Math.max(1, cs.total);
+  document.getElementById("stats-names").innerHTML = buildBarList(
+    [
+      ["Curated", cs.curated],
+      ["Candidates", cs.candidate],
+      ["Discovered", cs.discovered],
+      ["Filtered Noise", cs.ignored],
+      ["Structured Name", cs.with_structured_name],
+      ["With Nickname", cs.with_nickname],
+      ["With Aliases", cs.with_aliases],
+      ["With Photo Tag", cs.with_photo_tag],
+      ["Multi-Email Merged", cs.with_multiple_emails],
+      ["iPhone Opt-In", cs.iphone_synced],
+      ["Self (is_self)", cs.is_self_count],
+    ],
+    (v) => `${v} (${Math.round((v / totalBase) * 100)}%)`
+  );
+
+  const channelEntries = Object.entries(stats.channels || {}).sort((a, b) => b[1] - a[1]);
+  document.getElementById("stats-channels").innerHTML = buildBarList(channelEntries);
+
+  const yearsEl = document.getElementById("stats-years");
+  const yearNote = document.getElementById("stats-timeline-note");
+  const yearEntries = Object.entries(em.by_year || {});
+  const domainEntries = (em.top_domains || []).map((d) => [d.domain, d.count]);
+
+  if (yearEntries.length || domainEntries.length) {
+    yearNote.textContent = "Computed locally from parsed email archives (never published to GitHub Pages).";
+    yearsEl.innerHTML =
+      (yearEntries.length ? `<strong>By Year</strong>` + buildBarList(yearEntries) : "") +
+      (domainEntries.length ? `<strong style="margin-top:0.5rem;display:block;">Top Domains</strong>` + buildBarList(domainEntries) : "");
+  } else {
+    yearNote.textContent = "Per-year email timeline and domain stats appear when running locally with --local.";
+    yearsEl.innerHTML = `<div class="item-box muted" style="margin:0;">No local parsed email archive stats in synthetic demo mode.</div>`;
+  }
+
+  const storageEl = document.getElementById("stats-storage");
+  const storageNote = document.getElementById("stats-storage-note");
+  if (st.available) {
+    storageNote.textContent = `Total local data footprint: ${formatBytes(st.total_bytes)} across gitignored directories.`;
+    const folderRows = Object.entries(st.folders || {}).map(([k, v]) => [k, v]);
+    const archiveHtml = (st.email_archives || [])
+      .map(
+        (a) => `
+        <div class="item-box">
+          <strong>${escapeHtml(a.file)}${a.account ? ` <span class="badge candidate">${escapeHtml(a.account)}</span>` : ""}</strong>
+          <div class="muted" style="margin:0.15rem 0 0;">${formatBytes(a.size_bytes)} · ${escapeHtml(a.messages_seen)} seen · ${escapeHtml(a.new_unique_added)} new · ${escapeHtml(a.duplicates_merged)} dupes merged</div>
+        </div>`
+      )
+      .join("");
+    storageEl.innerHTML =
+      buildBarList(folderRows, (v) => formatBytes(v)) +
+      (archiveHtml ? `<strong style="margin-top:0.5rem;display:block;">Email Archive Files</strong>${archiveHtml}` : "");
+  } else {
+    storageNote.textContent = "Local folder and archive sizes are available in local private mode (--local).";
+    storageEl.innerHTML = `<div class="item-box muted" style="margin:0;">Demo dataset runs in-memory without local raw archives.</div>`;
+  }
+
+  document.getElementById("stats-top-contacts").innerHTML = buildBarList(
+    (stats.top_contacts || []).map((c) => [
+      `${c.display_name}${c.is_self ? " (Me)" : ""}${c.email_count > 1 ? ` · ${c.email_count} emails` : ""}`,
+      c.interaction_count,
+    ])
+  );
+}
+
 async function refreshAllViews() {
   state.dataset = await loadDataset();
   state.statusOverrides.clear();
@@ -728,6 +998,7 @@ async function refreshAllViews() {
   renderContacts();
   await renderAudit();
   renderGraph();
+  await renderStats();
   renderImports();
   populateExportAccountSelect();
   updateImportControls();
@@ -895,7 +1166,24 @@ function wireNavigation() {
   document.getElementById("import-scan-btn")?.addEventListener("click", handleScanMboxFolder);
   document.getElementById("export-emails-btn")?.addEventListener("click", () => handleExportJson("emails"));
   document.getElementById("export-contacts-btn")?.addEventListener("click", () => handleExportJson("contacts"));
+  document.getElementById("export-idmap-btn")?.addEventListener("click", async () => {
+    if (state.writable) {
+      try {
+        const res = await fetch("/api/export/identity-map");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        triggerJsonDownload(data, "prm-identity-map.json");
+        showImportToast(`Exported identity map (${(data.people || []).length} mapped person record(s)).`);
+      } catch (err) {
+        showImportToast(`Identity map export failed: ${err.message}`, true);
+      }
+      return;
+    }
+    triggerJsonDownload({ version: 1, people: [] }, "prm-demo-identity-map.json");
+    showImportToast("Downloaded empty demo identity map template.");
+  });
   document.getElementById("edit-save-btn")?.addEventListener("click", saveContactEditor);
+  document.getElementById("merge-contact-btn")?.addEventListener("click", handleMergeContact);
   document.getElementById("edit-cancel-btn")?.addEventListener("click", () => {
     document.getElementById("contact-editor-card").hidden = true;
     state.editingContactId = null;
@@ -903,6 +1191,7 @@ function wireNavigation() {
 }
 
 async function init() {
+  initTheme();
   wireNavigation();
   try {
     await refreshAllViews();
