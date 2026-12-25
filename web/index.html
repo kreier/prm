@@ -57,10 +57,12 @@
               <button class="chip" data-filter="discovered">Discovered</button>
               <button class="chip" data-filter="ignored">Filtered Noise</button>
             </div>
+            <button id="dry-run-sync-btn" class="sync-btn on" type="button">Preview iPhone Sync Diff</button>
           </div>
-          <p class="muted small-note">
-            Toggling <strong>iPhone Opt-In</strong> previews a dry-run sync selection locally in your browser without modifying any file or external device.
+          <p id="curation-mode-note" class="muted small-note">
+            Toggling <strong>iPhone Opt-In</strong> or status previews a dry-run sync selection locally in your browser without modifying any file or external device.
           </p>
+          <div id="sync-status-toast" class="toast" hidden></div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -76,6 +78,18 @@
               <tbody id="contacts-tbody"></tbody>
             </table>
           </div>
+        </div>
+
+        <div id="sync-diff-card" class="card" style="margin-top: 1rem;" hidden>
+          <h2>iPhone Selective Sync Diff (Dry Run)</h2>
+          <p id="sync-diff-subtitle" class="muted"></p>
+          <div id="sync-diff-body" class="stack"></div>
+        </div>
+
+        <div class="card" style="margin-top: 1rem;">
+          <h2>Data Quality &amp; Mistake Audit</h2>
+          <p class="muted">Checks for malformed emails, missing country codes, duplicates, conflicts, and stale curated contacts.</p>
+          <div id="audit-summary" class="stack"></div>
         </div>
       </section>
 

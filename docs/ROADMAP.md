@@ -16,10 +16,10 @@
 - [x] Deterministic identity resolution engine (`scripts/build_curated.py`) producing `data/curated/contacts/master.json`, `graph/network.json`, and `dataset.json`
 - [x] Rules override loader (`scripts/rules_loader.py`) merging `rules/*.default.json` with `rules/overrides/*.local.json`
 
-## Phase 2 — Contact Curation & Selective iPhone Sync
-- [ ] Interactive curation queue in localhost web UI (backed by local Python API bound to `127.0.0.1`)
-- [ ] Duplicate, stale-field, and mistake detector (malformed emails, missing country codes, conflicting orgs)
-- [ ] Dry-run selective export generating diff report + clean `.vcf` for `sync_targets: ["iphone"]`
+## Phase 2 — Contact Curation & Selective iPhone Sync (Current)
+- [x] Interactive curation queue in localhost web UI (backed by local Python API bound to `127.0.0.1`)
+- [x] Duplicate, stale-field, and mistake detector (`scripts/audit_contacts.py`)
+- [x] Dry-run selective export (`scripts/export_sync.py`) generating diff report + clean `.vcf` for `sync_targets: ["iphone"]`
 
 ## Phase 3 — Messaging & Photo Networks
 - [ ] WhatsApp `.txt`/`.zip` parser (`data/raw/messaging/whatsapp/`)

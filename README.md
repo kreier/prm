@@ -64,6 +64,8 @@ Re-run with the same or additional `.mbox` files to observe idempotent deduplica
 python3 scripts/import_mbox.py
 python3 scripts/import_contacts.py
 python3 scripts/build_curated.py
+python3 scripts/audit_contacts.py
+python3 scripts/export_sync.py --target iphone
 python3 scripts/build_index.py --search "Lisbon"
 python3 scripts/serve_local.py --data-file data/curated/dataset.json
 ```

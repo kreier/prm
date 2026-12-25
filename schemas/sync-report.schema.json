@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/prm/schemas/sync-report.schema.json",
+  "title": "PRM Selective Sync Diff Report",
+  "description": "Dry-run diff report generated before exporting curated opt-in contacts to an external target such as iPhone.",
+  "type": "object",
+  "required": [
+    "version",
+    "target",
+    "mode",
+    "generated_at",
+    "counts",
+    "to_add",
+    "to_update",
+    "unchanged",
+    "held_back",
+    "blocked_conflicts"
+  ],
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "target": {
+      "type": "string",
+      "enum": ["iphone", "google", "carddav"]
+    },
+    "mode": { "type": "string" },
+    "generated_at": { "type": "string" },
+    "export_file": { "type": "string" },
+    "never_overwrite_fields": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "counts": {
+      "type": "object",
+      "required": ["to_add", "to_update", "unchanged", "held_back", "blocked_conflicts"],
+      "properties": {
+        "to_add": { "type": "integer", "minimum": 0 },
+        "to_update": { "type": "integer", "minimum": 0 },
+        "unchanged": { "type": "integer", "minimum": 0 },
+        "held_back": { "type": "integer", "minimum": 0 },
+        "blocked_conflicts": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "to_add": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["contact_id", "display_name", "emails", "phones"],
+        "properties": {
+          "contact_id": { "type": "string" },
+          "display_name": { "type": "string" },
+          "emails": { "type": "array", "items": { "type": "string" } },
+          "phones": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "to_update": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["contact_id", "display_name", "changes"],
+        "properties": {
+          "contact_id": { "type": "string" },
+          "display_name": { "type": "string" },
+          "changes": { "type": "object" },
+          "skipped_protected_fields": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "unchanged": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["contact_id", "display_name"],
+        "properties": {
+          "contact_id": { "type": "string" },
+          "display_name": { "type": "string" }
+        }
+      }
+    },
+    "held_back": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["contact_id", "display_name", "status", "reason"],
+        "properties": {
+          "contact_id": { "type": "string" },
+          "display_name": { "type": "string" },
+          "status": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "blocked_conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["contact_id", "display_name", "conflicts"],
+        "properties": {
+          "contact_id": { "type": "string" },
+          "display_name": { "type": "string" },
+          "conflicts": { "type": "array", "items": { "type": "object" } }
+        }
+      }
+    }
+  }
+}

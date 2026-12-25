@@ -1,9 +1,12 @@
 const state = {
   dataset: null,
+  writable: false,
+  mode: "synthetic_demo",
   filter: "all",
   query: "",
   selectedNodeId: null,
   iphoneOverrides: new Map(),
+  statusOverrides: new Map(),
 };
 
 function escapeHtml(value) {
@@ -14,8 +17,16 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
-async function fetchJson(url) {
-  const res = await fetch(url);
+function showToast(message, isError = false) {
+  const el = document.getElementById("sync-status-toast");
+  if (!el) return;
+  el.textContent = message;
+  el.className = isError ? "toast error" : "toast";
+  el.hidden = false;
+}
+
+async function fetchJson(url, options) {
+  const res = await fetch(url, options);
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} for ${url}`);
   }
@@ -24,23 +35,31 @@ async function fetchJson(url) {
 
 async function loadDataset() {
   const banner = document.getElementById("mode-banner");
+  const modeNote = document.getElementById("curation-mode-note");
   const candidates = ["/api/dataset", "./data/demo-dataset.json", "../examples/curated/demo-dataset.json"];
 
-  let metaMode = null;
+  let metaMode = "synthetic_demo";
   try {
     const meta = await fetchJson("/api/meta");
-    metaMode = meta.mode;
+    metaMode = meta.mode || "synthetic_demo";
+    state.writable = Boolean(meta.writable);
   } catch {
     metaMode = "synthetic_demo";
+    state.writable = false;
   }
 
   for (const url of candidates) {
     try {
       const data = await fetchJson(url);
       const effectiveMode = metaMode === "local_private" ? "local_private" : (data.dataset_mode || "synthetic_demo");
+      state.mode = effectiveMode;
       if (effectiveMode === "local_private") {
         banner.textContent = "Local Private Data (127.0.0.1 only)";
         banner.className = "mode-banner local";
+        if (modeNote) {
+          modeNote.innerHTML =
+            "Connected to local private workspace. Changes to <strong>Status</strong> and <strong>iPhone Opt-In</strong> save directly to <code>data/state/curation-decisions.json</code> (gitignored).";
+        }
       } else {
         banner.textContent = "Synthetic Demo Data — Safe for GitHub Pages";
         banner.className = "mode-banner demo";
@@ -53,7 +72,15 @@ async function loadDataset() {
   throw new Error("Could not locate PRM dataset JSON.");
 }
 
+function getContactStatus(contact) {
+  if (state.statusOverrides.has(contact.id)) {
+    return state.statusOverrides.get(contact.id);
+  }
+  return contact.status || "discovered";
+}
+
 function isIphoneSynced(contact) {
+  if (getContactStatus(contact) !== "curated") return false;
   if (state.iphoneOverrides.has(contact.id)) {
     return state.iphoneOverrides.get(contact.id);
   }
@@ -62,12 +89,13 @@ function isIphoneSynced(contact) {
 
 function renderOverview() {
   const { summary, contacts } = state.dataset;
+  const curatedCount = contacts.filter((c) => getContactStatus(c) === "curated").length;
   const syncedNow = contacts.filter((c) => isIphoneSynced(c)).length;
 
   const kpis = [
     { label: "Unique Messages", value: summary.unique_messages },
     { label: "Total Contacts", value: contacts.length },
-    { label: "Curated Master", value: summary.curated_count },
+    { label: "Curated Master", value: curatedCount },
     { label: "iPhone Opt-In", value: syncedNow },
     { label: "Conflicts to Review", value: summary.conflict_count },
     { label: "Photo Events", value: summary.photo_events },
@@ -97,7 +125,7 @@ function renderOverview() {
     : `<div class="item-box">No active conflicts detected.</div>`;
 
   const promoted = contacts.filter((c) => isIphoneSynced(c));
-  const heldBack = contacts.filter((c) => !isIphoneSynced(c) && c.status !== "ignored");
+  const heldBack = contacts.filter((c) => !isIphoneSynced(c) && getContactStatus(c) !== "ignored");
 
   document.getElementById("overview-sync").innerHTML = `
     <div class="item-box">
@@ -126,21 +154,55 @@ function matchesFilter(contact) {
     if (!haystack.includes(q)) return false;
   }
 
+  const status = getContactStatus(contact);
   switch (state.filter) {
     case "curated":
-      return contact.status === "curated";
+      return status === "curated";
     case "iphone":
       return isIphoneSynced(contact);
     case "candidate":
-      return contact.status === "candidate";
+      return status === "candidate";
     case "conflicts":
       return (contact.conflicts || []).length > 0;
     case "discovered":
-      return contact.status === "discovered";
+      return status === "discovered";
     case "ignored":
-      return contact.status === "ignored";
+      return status === "ignored";
     default:
       return true;
+  }
+}
+
+async function persistCurationChange(contact, newStatus, newIphoneOptIn) {
+  const otherTargets = (contact.sync_targets || []).filter((t) => t !== "iphone");
+  const nextTargets = newStatus === "curated" && newIphoneOptIn ? [...otherTargets, "iphone"] : otherTargets;
+
+  if (state.writable) {
+    try {
+      const res = await fetchJson(`/api/contacts/${encodeURIComponent(contact.id)}/curation`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus, sync_targets: nextTargets }),
+      });
+      Object.assign(contact, res.contact);
+      state.statusOverrides.delete(contact.id);
+      state.iphoneOverrides.delete(contact.id);
+      showToast(`Saved curation decision for ${contact.display_name} locally.`);
+    } catch (err) {
+      showToast(`Failed to save locally: ${err.message}`, true);
+      return;
+    }
+  } else {
+    state.statusOverrides.set(contact.id, newStatus);
+    state.iphoneOverrides.set(contact.id, newStatus === "curated" && newIphoneOptIn);
+    showToast(`Browser-only preview updated for ${contact.display_name} (demo mode).`);
+  }
+
+  renderOverview();
+  renderContacts();
+  renderGraph();
+  if (state.selectedNodeId === contact.id) {
+    renderGraphDetail();
   }
 }
 
@@ -150,8 +212,9 @@ function renderContacts() {
 
   tbody.innerHTML = rows
     .map((c) => {
+      const status = getContactStatus(c);
       const synced = isIphoneSynced(c);
-      const canToggle = c.status === "curated";
+      const canToggle = status === "curated";
       const conflicts = (c.conflicts || []).length;
       return `
       <tr>
@@ -159,7 +222,13 @@ function renderContacts() {
           <strong>${escapeHtml(c.display_name)}</strong><br/>
           <span class="muted">${escapeHtml((c.emails || [])[0] || "No email")}${c.location ? " · " + escapeHtml(c.location) : ""}</span>
         </td>
-        <td><span class="badge ${escapeHtml(c.status)}">${escapeHtml(c.status)}</span></td>
+        <td>
+          <select class="status-select" data-status-select="${escapeHtml(c.id)}" aria-label="Status for ${escapeHtml(c.display_name)}">
+            ${["curated", "candidate", "discovered", "ignored"]
+              .map((opt) => `<option value="${opt}" ${opt === status ? "selected" : ""}>${opt}</option>`)
+              .join("")}
+          </select>
+        </td>
         <td>${(c.sources || []).map((s) => `<span class="badge">${escapeHtml(s)}</span>`).join("")}</td>
         <td><span class="badge ${escapeHtml(c.warmth || "low")}">${escapeHtml(c.warmth || "low")}</span> (${escapeHtml(c.interaction_count || 0)})</td>
         <td>
@@ -181,23 +250,194 @@ function renderContacts() {
       const id = btn.getAttribute("data-toggle-iphone");
       const contact = state.dataset.contacts.find((c) => c.id === id);
       if (!contact) return;
-      state.iphoneOverrides.set(id, !isIphoneSynced(contact));
-      renderOverview();
-      renderContacts();
+      persistCurationChange(contact, getContactStatus(contact), !isIphoneSynced(contact));
+    });
+  });
+
+  tbody.querySelectorAll("[data-status-select]").forEach((sel) => {
+    sel.addEventListener("change", () => {
+      const id = sel.getAttribute("data-status-select");
+      const contact = state.dataset.contacts.find((c) => c.id === id);
+      if (!contact) return;
+      const newStatus = sel.value;
+      persistCurationChange(contact, newStatus, newStatus === "curated" && isIphoneSynced(contact));
     });
   });
 }
 
+function buildClientAudit(contacts) {
+  const findings = [];
+  for (const c of contacts) {
+    if (getContactStatus(c) === "ignored") continue;
+    for (const em of c.emails || []) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
+        findings.push({ severity: "error", code: "malformed_email", message: `${c.display_name} has malformed email '${em}'.` });
+      }
+    }
+    for (const ph of c.phones || []) {
+      if (!String(ph).trim().startsWith("+")) {
+        findings.push({ severity: "warning", code: "missing_country_code", message: `${c.display_name} has phone '${ph}' without + country code.` });
+      }
+    }
+    for (const cf of c.conflicts || []) {
+      findings.push({ severity: "warning", code: `conflict_${cf.field}`, message: `${c.display_name}: ${cf.message}` });
+    }
+  }
+  return {
+    checked_contacts: contacts.filter((c) => getContactStatus(c) !== "ignored").length,
+    counts: {
+      error: findings.filter((f) => f.severity === "error").length,
+      warning: findings.filter((f) => f.severity === "warning").length,
+      info: findings.filter((f) => f.severity === "info").length,
+      total: findings.length,
+    },
+    findings,
+  };
+}
+
+async function renderAudit() {
+  const container = document.getElementById("audit-summary");
+  let report = null;
+  if (state.writable) {
+    try {
+      report = await fetchJson("/api/audit");
+    } catch {
+      report = buildClientAudit(state.dataset.contacts);
+    }
+  } else {
+    report = buildClientAudit(state.dataset.contacts);
+  }
+
+  const header = `
+    <div class="item-box">
+      <strong>Checked ${escapeHtml(report.checked_contacts)} active contacts</strong>
+      <div>
+        <span class="badge error">${escapeHtml(report.counts.error)} errors</span>
+        <span class="badge warning">${escapeHtml(report.counts.warning)} warnings</span>
+        <span class="badge info">${escapeHtml(report.counts.info)} info</span>
+      </div>
+    </div>`;
+
+  const items = report.findings.length
+    ? report.findings
+        .map(
+          (f) => `
+        <div class="item-box ${f.severity === "error" ? "conflict" : ""}">
+          <span class="badge ${escapeHtml(f.severity)}">${escapeHtml(f.severity)}</span>
+          <span class="badge">${escapeHtml(f.code)}</span>
+          ${escapeHtml(f.message)}
+        </div>`
+        )
+        .join("")
+    : `<div class="item-box">No mistakes or conflicts detected.</div>`;
+
+  container.innerHTML = header + items;
+}
+
+function buildClientSyncPreview() {
+  const toAdd = [];
+  const unchanged = [];
+  const heldBack = [];
+  const blocked = [];
+
+  for (const c of state.dataset.contacts) {
+    const status = getContactStatus(c);
+    if (status === "ignored") continue;
+    if (!isIphoneSynced(c)) {
+      heldBack.push({ display_name: c.display_name, status, reason: status !== "curated" ? `Status is '${status}'` : "PRM Only (not opted in)" });
+      continue;
+    }
+    if ((c.conflicts || []).length > 0) {
+      blocked.push({ display_name: c.display_name, conflicts: c.conflicts });
+    } else if ((c.sources || []).includes("iphone_vcard")) {
+      unchanged.push({ display_name: c.display_name });
+    } else {
+      toAdd.push({ display_name: c.display_name });
+    }
+  }
+
+  return {
+    target: "iphone",
+    mode: "browser_preview_dry_run",
+    export_file: "iphone-export.vcf (generated locally in local_private mode)",
+    counts: {
+      to_add: toAdd.length,
+      to_update: 0,
+      unchanged: unchanged.length,
+      held_back: heldBack.length,
+      blocked_conflicts: blocked.length,
+    },
+    to_add: toAdd,
+    to_update: [],
+    unchanged,
+    held_back: heldBack,
+    blocked_conflicts: blocked,
+  };
+}
+
+async function runDryRunSync() {
+  const card = document.getElementById("sync-diff-card");
+  const subtitle = document.getElementById("sync-diff-subtitle");
+  const body = document.getElementById("sync-diff-body");
+
+  let report;
+  if (state.writable) {
+    try {
+      report = await fetchJson("/api/sync/dry-run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target: "iphone" }),
+      });
+      showToast("Dry-run iPhone sync diff and vCard generated in data/curated/sync/.");
+    } catch (err) {
+      showToast(`Dry-run sync failed: ${err.message}`, true);
+      return;
+    }
+  } else {
+    report = buildClientSyncPreview();
+    showToast("Computed browser-only iPhone sync preview (no files written in demo mode).");
+  }
+
+  subtitle.textContent = `Target: ${report.target} · Mode: ${report.mode} · Output: ${report.export_file || "preview only"}`;
+  body.innerHTML = `
+    <div class="item-box">
+      <strong>Summary</strong>
+      <div>
+        <span class="badge curated">${escapeHtml(report.counts.to_add)} to add</span>
+        <span class="badge candidate">${escapeHtml(report.counts.to_update)} to update</span>
+        <span class="badge">${escapeHtml(report.counts.unchanged)} unchanged</span>
+        <span class="badge">${escapeHtml(report.counts.held_back)} held back</span>
+        <span class="badge conflict">${escapeHtml(report.counts.blocked_conflicts)} blocked (conflicts)</span>
+      </div>
+    </div>
+    ${report.blocked_conflicts.length
+      ? `<div class="item-box conflict"><strong>Blocked by unresolved conflicts</strong><div>${report.blocked_conflicts.map((b) => `<span class="badge conflict">${escapeHtml(b.display_name)}</span>`).join("")}</div></div>`
+      : ""}
+    ${report.to_add.length
+      ? `<div class="item-box"><strong>Ready to add</strong><div>${report.to_add.map((a) => `<span class="badge curated">${escapeHtml(a.display_name)}</span>`).join("")}</div></div>`
+      : ""}
+    ${report.to_update.length
+      ? `<div class="item-box"><strong>Updates detected</strong><div>${report.to_update.map((u) => `<span class="badge candidate">${escapeHtml(u.display_name)}</span>`).join("")}</div></div>`
+      : ""}
+    ${report.held_back.length
+      ? `<div class="item-box"><strong>Held back (not pushed to iPhone)</strong><div>${report.held_back.map((h) => `<span class="badge">${escapeHtml(h.display_name)} (${escapeHtml(h.reason)})</span>`).join("")}</div></div>`
+      : ""}`;
+  card.hidden = false;
+}
+
 function renderGraph() {
   const svg = document.getElementById("graph-svg");
-  const visibleContacts = state.dataset.contacts.filter((c) => c.status !== "ignored" && c.status !== "discovered");
+  const visibleContacts = state.dataset.contacts.filter((c) => {
+    const st = getContactStatus(c);
+    return st !== "ignored" && st !== "discovered";
+  });
   const cx = 320;
   const cy = 200;
   const radius = 142;
 
   const positions = new Map();
   visibleContacts.forEach((c, idx) => {
-    const angle = (idx / visibleContacts.length) * Math.PI * 2 - Math.PI / 2;
+    const angle = (idx / Math.max(1, visibleContacts.length)) * Math.PI * 2 - Math.PI / 2;
     positions.set(c.id, {
       x: cx + Math.cos(angle) * radius,
       y: cy + Math.sin(angle) * radius,
@@ -220,7 +460,7 @@ function renderGraph() {
     .map((c) => {
       const p = positions.get(c.id);
       const isSelected = state.selectedNodeId === c.id;
-      const fill = isIphoneSynced(c) ? "#0f766e" : c.status === "curated" ? "#2563eb" : "#64748b";
+      const fill = isIphoneSynced(c) ? "#0f766e" : getContactStatus(c) === "curated" ? "#2563eb" : "#64748b";
       return `
       <g class="graph-node" data-node-id="${escapeHtml(c.id)}" transform="translate(${p.x}, ${p.y})">
         <circle r="${isSelected ? 22 : 17}" fill="${fill}" stroke="${isSelected ? "#111827" : "#ffffff"}" stroke-width="${isSelected ? 3 : 2}" />
@@ -249,6 +489,7 @@ function renderGraphDetail() {
     (e) => e.source === contact.id || e.target === contact.id
   );
   const nameById = new Map(state.dataset.contacts.map((c) => [c.id, c.display_name]));
+  const status = getContactStatus(contact);
 
   container.innerHTML = `
     <div class="item-box">
@@ -256,7 +497,7 @@ function renderGraphDetail() {
       <div>${escapeHtml(contact.role || "")}${contact.organization ? " · " + escapeHtml(contact.organization) : ""}</div>
       <div class="muted" style="margin: 0.25rem 0 0;">${escapeHtml(contact.location || "Unknown")}</div>
       <div style="margin-top: 0.45rem;">
-        <span class="badge ${escapeHtml(contact.status)}">${escapeHtml(contact.status)}</span>
+        <span class="badge ${escapeHtml(status)}">${escapeHtml(status)}</span>
         <span class="badge">${isIphoneSynced(contact) ? "Synced: iPhone" : "PRM Only"}</span>
       </div>
     </div>
@@ -340,6 +581,8 @@ function wireNavigation() {
       renderContacts();
     });
   });
+
+  document.getElementById("dry-run-sync-btn").addEventListener("click", runDryRunSync);
 }
 
 async function init() {
@@ -349,6 +592,7 @@ async function init() {
     document.getElementById("dataset-notice").textContent = state.dataset.notice || "";
     renderOverview();
     renderContacts();
+    await renderAudit();
     renderGraph();
     renderImports();
   } catch (err) {

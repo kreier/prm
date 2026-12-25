@@ -35,7 +35,7 @@ This file defines the canonical rules, invariants, and workflows for any AI agen
 - `rules/` — Committed default rules (`*.default.json`) + gitignored `rules/overrides/`.
 - `schemas/` — Canonical JSON Schema definitions.
 - `examples/` — Safe synthetic backups and curated demo dataset.
-- `scripts/` — `import_mbox.py`, `import_contacts.py`, `rules_loader.py`, `build_curated.py`, `build_index.py`, `check_privacy.py`, `validate_repo.py`, `serve_local.py`.
+- `scripts/` — `import_mbox.py`, `import_contacts.py`, `rules_loader.py`, `build_curated.py`, `build_index.py`, `audit_contacts.py`, `export_sync.py`, `check_privacy.py`, `validate_repo.py`, `serve_local.py`.
 - `web/` — Zero-dependency localhost + GitHub Pages web interface.
 - `docs/adr/` — Architecture Decision Records (`0000`–`0008+`).
 - `tests/` — Standard-library unit and integration tests.

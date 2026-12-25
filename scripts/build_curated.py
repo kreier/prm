@@ -47,6 +47,38 @@ def read_manifest(path: Path) -> dict[str, Any]:
         return json.load(handle)
 
 
+def read_curation_decisions(path: Path) -> dict[str, dict[str, Any]]:
+    """Load persisted human curation decisions (status / sync_targets overrides)."""
+    if not path.exists():
+        return {}
+    with path.open("r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    return data if isinstance(data, dict) else {}
+
+
+def apply_curation_decisions(
+    contacts: list[dict[str, Any]],
+    decisions: dict[str, dict[str, Any]],
+) -> None:
+    """Apply saved status and sync_targets decisions onto resolved contacts."""
+    valid_statuses = {"discovered", "candidate", "curated", "ignored"}
+    valid_targets = {"iphone", "google", "carddav"}
+    for contact in contacts:
+        override = decisions.get(contact["id"])
+        if not isinstance(override, dict):
+            continue
+        new_status = override.get("status")
+        if new_status in valid_statuses:
+            contact["status"] = new_status
+        if "sync_targets" in override and isinstance(override["sync_targets"], list):
+            contact["sync_targets"] = sorted(
+                {t for t in override["sync_targets"] if t in valid_targets}
+            )
+        # Never keep sync targets on non-curated contacts
+        if contact["status"] != "curated":
+            contact["sync_targets"] = []
+
+
 def is_noise_email(addr: str, noise_prefixes: set[str]) -> bool:
     if "@" not in addr:
         return False
@@ -358,6 +390,9 @@ def build_curated(
     contact_sources = read_jsonl(parsed_dir / "contacts" / "sources.jsonl")
 
     contacts, edges = resolve_contacts(contact_sources, messages, rules, reference_date)
+    decisions = read_curation_decisions(state_dir / "curation-decisions.json")
+    if decisions:
+        apply_curation_decisions(contacts, decisions)
 
     email_manifest = read_manifest(state_dir / "email-manifest.json")
     contacts_manifest = read_manifest(state_dir / "contacts-manifest.json")
