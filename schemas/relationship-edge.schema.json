@@ -25,6 +25,10 @@
       "type": "array",
       "items": { "type": "string" }
     },
+    "via_emails": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
     "topics": {
       "type": "array",
       "items": { "type": "string" }

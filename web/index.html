@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PRM v0.5.0 — Personal Relationship Manager</title>
-    <link rel="stylesheet" href="styles.css?v=0.5.0" />
+    <title>PRM v0.6.0 — Personal Relationship Manager</title>
+    <link rel="stylesheet" href="styles.css?v=0.6.0" />
   </head>
   <body>
     <header class="topbar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">P</div>
         <div>
-          <h1>Personal Relationship Manager <span class="version-badge" title="Current release version">v0.5.0</span></h1>
+          <h1>Personal Relationship Manager <span class="version-badge" title="Current release version">v0.6.0</span></h1>
           <p class="subtitle">Local-first CRM for email, photos, contacts, and messaging</p>
         </div>
       </div>
@@ -103,7 +103,10 @@
       <section id="view-graph" class="view" role="tabpanel">
         <div class="two-col graph-layout">
           <div class="card">
-            <h2>People &amp; Co-Appearance Network</h2>
+            <div class="modal-header" style="margin-bottom: 0.35rem; align-items: center;">
+              <h2 style="margin: 0;">People &amp; Co-Appearance Network</h2>
+              <button id="graph-rebuild-btn" class="sync-btn" type="button" title="Rebuild relationship graph and SQLite index">Update Graph</button>
+            </div>
             <p class="muted">Weighted connections built from emails, messaging threads, and photo sidecars. Click a person to inspect links.</p>
             <svg id="graph-svg" viewBox="0 0 640 400" role="img" aria-label="Relationship network graph"></svg>
           </div>
@@ -115,11 +118,12 @@
               </div>
               <p class="muted" style="margin: 0;">Select a node in the graph to view its details, emails, and connections.</p>
             </div>
-            <div class="node-controls-bar">
-              <h3 style="margin: 0; font-size: 0.95rem;">Selected Node Details</h3>
+            <h3 style="margin: 0 0 0.45rem; font-size: 0.95rem;">Selected Node Details</h3>
+            <div id="graph-source-radios" class="radio-group" hidden></div>
+            <div class="node-controls-bar" style="margin-top: 0.55rem;">
               <label class="sort-inline">
-                <span class="muted" style="font-size: 0.8rem;">Sort:</span>
-                <select id="graph-sort-select" class="status-select" style="padding: 0.3rem 0.5rem; font-size: 0.8rem;">
+                <span class="muted" style="font-size: 0.82rem; font-weight: 600;">Sort connections:</span>
+                <select id="graph-sort-select" class="status-select" style="padding: 0.3rem 0.55rem; font-size: 0.82rem;">
                   <option value="interactions">Most interactions</option>
                   <option value="name">Name (A–Z)</option>
                 </select>
@@ -243,7 +247,7 @@
     </main>
 
     <footer class="footer">
-      <span>PRM <strong>v0.5.0</strong> — code-only repository; private data stays strictly local in gitignored <code>data/</code>.</span>
+      <span>PRM <strong>v0.6.0</strong> — code-only repository; private data stays strictly local in gitignored <code>data/</code>.</span>
       <span id="dataset-notice"></span>
     </footer>
 
@@ -351,6 +355,6 @@
       </div>
     </div>
 
-    <script type="module" src="app.js?v=0.5.0"></script>
+    <script type="module" src="app.js?v=0.6.0"></script>
   </body>
 </html>

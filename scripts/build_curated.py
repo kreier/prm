@@ -222,6 +222,7 @@ def consolidate_self_contacts(
                 "shared_count": 0,
                 "via_group_count": 0,
                 "source_origins": set(),
+                "via_emails": set(),
                 "topics": [],
             },
         )
@@ -230,6 +231,7 @@ def consolidate_self_contacts(
         agg["shared_count"] += int(e.get("shared_count") or 0)
         agg["via_group_count"] += int(e.get("via_group_count") or 0)
         agg["source_origins"].update(e.get("source_origins") or [])
+        agg["via_emails"].update(e.get("via_emails") or [])
         for t in e.get("topics") or []:
             if t not in agg["topics"] and len(agg["topics"]) < 5:
                 agg["topics"].append(t)
@@ -247,6 +249,7 @@ def consolidate_self_contacts(
             "shared_count": v["shared_count"],
             "via_group_count": v["via_group_count"],
             "source_origins": sorted(v["source_origins"]),
+            "via_emails": sorted(v["via_emails"]),
             "topics": v["topics"],
         }
         for k, v in sorted(edge_agg.items())
@@ -742,6 +745,7 @@ def resolve_contacts(
         channel = msg.get("channel", "email")
         ts = msg.get("timestamp") or ""
         matched_ids: set[str] = set()
+        matched_emails_by_cid: dict[str, set[str]] = {}
         tokens = list(msg.get("participants", []))
         if msg.get("sender_phone"):
             tokens.append(msg["sender_phone"])
@@ -749,6 +753,8 @@ def resolve_contacts(
             cid = resolve_token_to_cid(tok)
             if cid and cid not in ignored_ids:
                 matched_ids.add(cid)
+                if "@" in str(tok):
+                    matched_emails_by_cid.setdefault(cid, set()).add(str(tok).strip().lower())
 
         # Determine detailed source origin(s) for provenance & edge tracing
         msg_origins: list[tuple[str, str]] = []
@@ -790,6 +796,7 @@ def resolve_contacts(
                     "via_group_count": 0,
                     "channels": set(),
                     "source_origins": set(),
+                    "via_emails": set(),
                     "topics": [],
                     "last_seen": "",
                 },
@@ -799,6 +806,8 @@ def resolve_contacts(
                 entry["via_group_count"] += 1
             entry["channels"].add(channel)
             entry["source_origins"].update(origin_tags)
+            entry["via_emails"].update(matched_emails_by_cid.get(a, set()))
+            entry["via_emails"].update(matched_emails_by_cid.get(b, set()))
             if topic and topic not in entry["topics"] and len(entry["topics"]) < 5:
                 entry["topics"].append(topic)
             if ts > entry["last_seen"]:
@@ -837,6 +846,7 @@ def resolve_contacts(
                     "via_group_count": 0,
                     "channels": set(),
                     "source_origins": set(),
+                    "via_emails": set(),
                     "topics": [],
                     "last_seen": "",
                 },
@@ -877,6 +887,7 @@ def resolve_contacts(
                 "shared_count": info["count"],
                 "via_group_count": info["via_group_count"],
                 "source_origins": sorted(info["source_origins"]),
+                "via_emails": sorted(info["via_emails"]),
                 "topics": info["topics"],
             }
         )

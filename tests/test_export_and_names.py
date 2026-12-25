@@ -464,6 +464,22 @@ class TestExportAndNames(unittest.TestCase):
             self.assertEqual(alice["email_counts"]["alice@example.com"], 2)
             self.assertEqual(alice["email_counts"]["alice-alt@example.net"], 1)
 
+            # Edge metadata tracks exact participating email addresses for per-email filtering
+            edge_ab = next(
+                e
+                for e in ds_after["edges"]
+                if {e["source"], e["target"]} == {alice["id"], ben["id"]}
+            )
+            self.assertIn("alice@example.com", edge_ab["via_emails"])
+            self.assertIn("alice-alt@example.net", edge_ab["via_emails"])
+
+            # Account export counts & identity map count included in stats
+            stats = compute_workspace_stats(ds_after, base, "local_private")
+            self.assertEqual(stats["account_export_counts"]["acct-main"]["emails"], 3)
+            self.assertEqual(stats["account_export_counts"]["acct-main"]["contacts"], 3)
+            self.assertEqual(stats["identity_map_people_count"], 1)
+            self.assertTrue(ReusableTCPServer.daemon_threads)
+
             shared = find_shared_interactions(alice, ben, parsed_dir)
             self.assertEqual(shared["count"], 2)
             # Sorted newest first

@@ -6,6 +6,9 @@ const state = {
   query: "",
   selectedNodeId: null,
   graphSort: "interactions",
+  graphSourceFilter: "",
+  graphEmailFilter: "",
+  lastStats: null,
   interactionFullMode: false,
   interactionContext: null,
   editingContactId: null,
@@ -235,10 +238,14 @@ async function persistCurationChange(contact, newStatus, newIphoneOptIn) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus, sync_targets: nextTargets }),
       });
-      Object.assign(contact, res.contact);
-      state.statusOverrides.delete(contact.id);
-      state.iphoneOverrides.delete(contact.id);
-      showToast(`Saved curation decision for ${contact.display_name} locally.`);
+      if (res.graph_rebuilt) {
+        await refreshAllViews();
+      } else {
+        Object.assign(contact, res.contact);
+        state.statusOverrides.delete(contact.id);
+        state.iphoneOverrides.delete(contact.id);
+      }
+      showToast(`Saved curation decision for ${contact.display_name} locally${res.graph_rebuilt ? " (graph updated)" : ""}.`);
     } catch (err) {
       showToast(`Failed to save locally: ${err.message}`, true);
       return;
@@ -511,12 +518,26 @@ async function runDryRunSync() {
   card.hidden = false;
 }
 
+function edgeMatchesGraphFilters(edge) {
+  if (state.graphSourceFilter) {
+    const origins = edge.source_origins || [];
+    if (!origins.includes(state.graphSourceFilter)) return false;
+  }
+  if (state.graphEmailFilter) {
+    const edgeEmails = (edge.via_emails || []).map((e) => String(e).toLowerCase());
+    if (!edgeEmails.includes(state.graphEmailFilter)) return false;
+  }
+  return true;
+}
+
 function renderGraph() {
   const svg = document.getElementById("graph-svg");
   const visibleContacts = state.dataset.contacts.filter((c) => {
     const st = getContactStatus(c);
     return Boolean(c.is_self) || (st !== "ignored" && st !== "discovered");
   });
+  const rebuildBtn = document.getElementById("graph-rebuild-btn");
+  if (rebuildBtn) rebuildBtn.disabled = !state.writable;
   const selfBtn = document.getElementById("graph-select-self-btn");
   const selfContact = state.dataset.contacts.find((c) => c.is_self);
   if (selfBtn) {
@@ -548,10 +569,15 @@ function renderGraph() {
       const a = positions.get(e.source);
       const b = positions.get(e.target);
       if (!a || !b) return "";
-      const active = state.selectedNodeId === e.source || state.selectedNodeId === e.target;
+      const isConnectedToSelected =
+        state.selectedNodeId === e.source || state.selectedNodeId === e.target;
+      const hiddenByFilter =
+        isConnectedToSelected && !edgeMatchesGraphFilters(e);
+      const active = isConnectedToSelected && !hiddenByFilter;
       const stroke = active ? "var(--primary)" : "var(--edge-stroke)";
       const width = Math.max(1.5, e.weight * 5);
-      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" opacity="${active ? 0.95 : 0.8}" />`;
+      const opacity = hiddenByFilter ? 0.12 : (active ? 0.95 : 0.8);
+      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" opacity="${opacity}" />`;
     })
     .join("");
 
@@ -574,6 +600,8 @@ function renderGraph() {
   svg.querySelectorAll("[data-node-id]").forEach((node) => {
     node.addEventListener("click", () => {
       state.selectedNodeId = node.getAttribute("data-node-id");
+      state.graphSourceFilter = "";
+      state.graphEmailFilter = "";
       renderGraph();
       renderGraphDetail();
     });
@@ -706,6 +734,7 @@ async function reloadCurrentInteractionModal() {
 
 function renderGraphDetail() {
   const headerEl = document.getElementById("graph-node-header");
+  const sourceRadiosEl = document.getElementById("graph-source-radios");
   const container = document.getElementById("graph-detail");
   const contact = state.dataset.contacts.find((c) => c.id === state.selectedNodeId);
   if (!contact) return;
@@ -713,30 +742,61 @@ function renderGraphDetail() {
   const selfContact = state.dataset.contacts.find((c) => c.is_self);
   const nameById = new Map(state.dataset.contacts.map((c) => [c.id, c.display_name]));
   const emailCounts = contact.email_counts || {};
-  const connected = (state.dataset.edges || [])
-    .filter((e) => e.source === contact.id || e.target === contact.id)
-    .sort((a, b) => {
-      if (state.graphSort === "name") {
-        const na = nameById.get(a.source === contact.id ? a.target : a.source) || "";
-        const nb = nameById.get(b.source === contact.id ? b.target : b.source) || "";
-        return na.localeCompare(nb);
-      }
-      const ca = Number(a.shared_count || Math.round((a.weight || 0) * 100));
-      const cb = Number(b.shared_count || Math.round((b.weight || 0) * 100));
-      return cb - ca;
-    });
-  const status = getContactStatus(contact);
-  const synced = isIphoneSynced(contact);
+  const allNodeEdges = (state.dataset.edges || []).filter(
+    (e) => e.source === contact.id || e.target === contact.id
+  );
+
+  // Collect unique sources across this node's edges for Sources radio selector
+  const originsSet = new Set();
+  for (const e of allNodeEdges) {
+    for (const o of e.source_origins || []) originsSet.add(o);
+  }
+  const origins = Array.from(originsSet).sort();
+  if (state.graphSourceFilter && !origins.includes(state.graphSourceFilter)) {
+    state.graphSourceFilter = "";
+  }
+
   const sortedEmails = [...(contact.emails || [])].sort(
     (a, b) => Number(emailCounts[b] || 0) - Number(emailCounts[a] || 0) || a.localeCompare(b)
   );
-  const emailsMarkup = sortedEmails
-    .map((em) => {
-      const cnt = emailCounts[em] ?? emailCounts[em.toLowerCase()];
-      const suffix = typeof cnt === "number" ? ` (${cnt})` : "";
-      return `<button type="button" class="badge-btn" data-open-email="${escapeHtml(em)}" title="View emails for ${escapeHtml(em)}">${escapeHtml(em)}${escapeHtml(suffix)}</button>`;
-    })
-    .join("");
+  if (
+    state.graphEmailFilter &&
+    !sortedEmails.some((e) => e.toLowerCase() === state.graphEmailFilter)
+  ) {
+    state.graphEmailFilter = "";
+  }
+
+  const status = getContactStatus(contact);
+  const synced = isIphoneSynced(contact);
+
+  // Top-right open person summary with integrated email radio buttons
+  const emailsMarkup =
+    sortedEmails.length > 1
+      ? `<div class="email-radio-list" role="radiogroup" aria-label="Filter connections by email">
+          <label class="email-radio-row">
+            <input type="radio" name="graph-email-filter" value="" ${state.graphEmailFilter === "" ? "checked" : ""} />
+            <span class="muted" style="font-size:0.8rem;font-weight:600;">All emails (${sortedEmails.length})</span>
+          </label>
+          ${sortedEmails
+            .map((em) => {
+              const key = em.toLowerCase();
+              const cnt = emailCounts[em] ?? emailCounts[key];
+              const suffix = typeof cnt === "number" ? ` (${cnt})` : "";
+              return `
+              <div class="email-radio-row">
+                <input type="radio" name="graph-email-filter" value="${escapeHtml(key)}" ${state.graphEmailFilter === key ? "checked" : ""} aria-label="Filter graph by ${escapeHtml(em)}" />
+                <button type="button" class="badge-btn" style="margin:0;" data-open-email="${escapeHtml(em)}" title="View emails for ${escapeHtml(em)}">${escapeHtml(em)}${escapeHtml(suffix)}</button>
+              </div>`;
+            })
+            .join("")}
+        </div>`
+      : sortedEmails
+          .map((em) => {
+            const cnt = emailCounts[em] ?? emailCounts[em.toLowerCase()];
+            const suffix = typeof cnt === "number" ? ` (${cnt})` : "";
+            return `<button type="button" class="badge-btn" data-open-email="${escapeHtml(em)}" title="View emails for ${escapeHtml(em)}">${escapeHtml(em)}${escapeHtml(suffix)}</button>`;
+          })
+          .join("");
 
   if (headerEl) {
     headerEl.innerHTML = `
@@ -755,6 +815,8 @@ function renderGraphDetail() {
 
     headerEl.querySelector("#graph-select-self-btn")?.addEventListener("click", () => {
       state.selectedNodeId = selfContact.id;
+      state.graphSourceFilter = "";
+      state.graphEmailFilter = "";
       renderGraph();
       renderGraphDetail();
     });
@@ -766,7 +828,59 @@ function renderGraphDetail() {
         openEmailInteractionsModal(btn.getAttribute("data-open-email"));
       });
     });
+    headerEl.querySelectorAll('input[name="graph-email-filter"]').forEach((radio) => {
+      radio.addEventListener("change", () => {
+        state.graphEmailFilter = radio.value;
+        renderGraph();
+        renderGraphDetail();
+      });
+    });
   }
+
+  // Sources radio selector inside "Selected Node Details" (above Sort selector)
+  if (sourceRadiosEl) {
+    if (origins.length > 0) {
+      sourceRadiosEl.innerHTML = `
+        <span class="muted" style="font-size:0.8rem;font-weight:600;">Source</span>
+        <label class="radio-row">
+          <input type="radio" name="graph-source-filter" value="" ${state.graphSourceFilter === "" ? "checked" : ""} />
+          <span>All sources (${origins.length})</span>
+        </label>
+        ${origins
+          .map(
+            (o) => `
+          <label class="radio-row">
+            <input type="radio" name="graph-source-filter" value="${escapeHtml(o)}" ${state.graphSourceFilter === o ? "checked" : ""} />
+            <span>${escapeHtml(o)}</span>
+          </label>`
+          )
+          .join("")}`;
+      sourceRadiosEl.hidden = false;
+      sourceRadiosEl.querySelectorAll('input[name="graph-source-filter"]').forEach((radio) => {
+        radio.addEventListener("change", () => {
+          state.graphSourceFilter = radio.value;
+          renderGraph();
+          renderGraphDetail();
+        });
+      });
+    } else {
+      sourceRadiosEl.hidden = true;
+      sourceRadiosEl.innerHTML = "";
+    }
+  }
+
+  const connected = allNodeEdges
+    .filter((e) => edgeMatchesGraphFilters(e))
+    .sort((a, b) => {
+      if (state.graphSort === "name") {
+        const na = nameById.get(a.source === contact.id ? a.target : a.source) || "";
+        const nb = nameById.get(b.source === contact.id ? b.target : b.source) || "";
+        return na.localeCompare(nb);
+      }
+      const ca = Number(a.shared_count || Math.round((a.weight || 0) * 100));
+      const cb = Number(b.shared_count || Math.round((b.weight || 0) * 100));
+      return cb - ca;
+    });
 
   container.innerHTML = connected.length
     ? connected
@@ -1045,11 +1159,13 @@ async function saveContactEditor() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updatePayload),
       });
-      if (res.merged_into_self) {
+      if (res.merged_into_self || res.graph_rebuilt) {
         closeContactEditor();
         await refreshAllViews();
         showToast(
-          `Consolidated into your single 'Me' record (${(res.contact?.emails || []).length} linked emails).`
+          res.merged_into_self
+            ? `Consolidated into your single 'Me' record (${(res.contact?.emails || []).length} linked emails).`
+            : `Saved ${contact.display_name} and updated Relationship Graph.`
         );
         return;
       }
@@ -1110,10 +1226,22 @@ function populateExportAccountSelect() {
     accountMap.set(acct, entry);
   }
 
+  const acctCounts = state.lastStats?.account_export_counts || {};
+  const idMapCount = state.lastStats?.identity_map_people_count;
+  const idMapBtn = document.getElementById("export-idmap-btn");
+  if (idMapBtn) {
+    idMapBtn.textContent =
+      typeof idMapCount === "number"
+        ? `Export Identity Map (${idMapCount})`
+        : "Export Identity Map (JSON)";
+  }
+
   const rows = [
     {
       account: "",
       title: "All sources & contacts",
+      emailCount: state.dataset.summary?.unique_messages || 0,
+      contactCount: state.dataset.contacts?.length || 0,
       meta: `${state.dataset.summary?.unique_messages || 0} unique messages · ${state.dataset.contacts?.length || 0} contacts`,
     },
     ...Array.from(accountMap.entries())
@@ -1121,6 +1249,8 @@ function populateExportAccountSelect() {
       .map(([acct, info]) => ({
         account: acct,
         title: acct,
+        emailCount: acctCounts[acct]?.emails ?? info.messages,
+        contactCount: acctCounts[acct]?.contacts,
         meta: `${info.channel} · ${info.files} archive file${info.files === 1 ? "" : "s"} · ${info.messages} unique added`,
       })),
   ];
@@ -1134,8 +1264,8 @@ function populateExportAccountSelect() {
           <div class="muted" style="margin:0.1rem 0 0;font-size:0.82rem;">${escapeHtml(r.meta)}</div>
         </div>
         <div class="import-actions">
-          <button class="sync-btn on" type="button" data-export-kind="emails" data-export-account="${escapeHtml(r.account)}">Export Emails (JSON)</button>
-          <button class="sync-btn on" type="button" data-export-kind="contacts" data-export-account="${escapeHtml(r.account)}">Export Contacts (JSON)</button>
+          <button class="sync-btn on" type="button" data-export-kind="emails" data-export-account="${escapeHtml(r.account)}">Export Emails (${escapeHtml(r.emailCount)})</button>
+          <button class="sync-btn on" type="button" data-export-kind="contacts" data-export-account="${escapeHtml(r.account)}">Export Contacts${typeof r.contactCount === "number" ? ` (${escapeHtml(r.contactCount)})` : ""}</button>
         </div>
       </div>`
     )
@@ -1282,6 +1412,7 @@ async function renderStats() {
   } else {
     stats = buildClientStats();
   }
+  state.lastStats = stats;
 
   const cs = stats.contacts;
   const em = stats.emails;
@@ -1663,6 +1794,27 @@ async function handleResetDatabase() {
   document.getElementById("edit-close-btn")?.addEventListener("click", closeContactEditor);
   document.getElementById("contact-editor-modal")?.addEventListener("click", (event) => {
     if (event.target.id === "contact-editor-modal") closeContactEditor();
+  });
+  document.getElementById("graph-rebuild-btn")?.addEventListener("click", async () => {
+    if (!state.writable) {
+      showToast("Start with --local to rebuild the graph.", true);
+      return;
+    }
+    const btn = document.getElementById("graph-rebuild-btn");
+    if (btn) btn.disabled = true;
+    try {
+      await fetchJson("/api/graph/rebuild", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      await refreshAllViews();
+      showToast("Relationship Graph and SQLite index rebuilt.");
+    } catch (err) {
+      showToast(`Graph rebuild failed: ${err.message}`, true);
+    } finally {
+      if (btn) btn.disabled = !state.writable;
+    }
   });
   document.getElementById("graph-sort-select")?.addEventListener("change", (event) => {
     state.graphSort = event.target.value;

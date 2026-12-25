@@ -41,7 +41,7 @@ from export_sync import export_dry_run_sync  # noqa: E402
 from import_mbox import extract_body_and_attachments, ingest_mbox_directory, is_mbox_file  # noqa: E402
 from rules_loader import active_rule_summaries, load_identity_map, load_rule_set  # noqa: E402
 
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.6.0"
 VALID_STATUSES = {"discovered", "candidate", "curated", "ignored"}
 VALID_SYNC_TARGETS = {"iphone", "google", "carddav"}
 VALID_NAME_ORDERS = {"given_family", "family_given"}
@@ -736,10 +736,43 @@ def compute_workspace_stats(
             bucket["contacts"] += 1
             bucket["interactions"] += int(det.get("count") or 0)
 
+    account_export_counts: dict[str, dict[str, int]] = {}
+    if mode == "local_private":
+        messages_path = repo_root / "data" / "parsed" / "email" / "messages.jsonl"
+        acct_participants: dict[str, set[str]] = {}
+        if messages_path.exists():
+            with messages_path.open("r", encoding="utf-8") as handle:
+                for line in handle:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    msg = json.loads(line)
+                    seen_accts: set[str] = set()
+                    for src in msg.get("sources") or []:
+                        acct = str(src.get("account") or "").strip()
+                        if acct and acct not in seen_accts:
+                            seen_accts.add(acct)
+                            rec = account_export_counts.setdefault(acct, {"emails": 0, "contacts": 0})
+                            rec["emails"] += 1
+                            pset = acct_participants.setdefault(acct, set())
+                            for p in msg.get("participants") or []:
+                                if "@" in str(p):
+                                    pset.add(str(p).strip().lower())
+        for acct, pset in acct_participants.items():
+            account_export_counts[acct]["contacts"] = sum(
+                1
+                for c in contacts
+                if any(str(em).strip().lower() in pset for em in (c.get("emails") or []))
+            )
+
+    id_map_count = len((load_identity_map(repo_root / "rules").get("people") or []))
+
     return {
         "mode": mode,
         "contacts": contact_stats,
         "channels": dict(sorted(sources_counter.items(), key=lambda kv: (-kv[1], kv[0]))),
+        "account_export_counts": account_export_counts,
+        "identity_map_people_count": id_map_count,
         "source_breakdown": {
             cat: [
                 {"origin": orig, **vals}
@@ -1124,23 +1157,29 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
             if self._mode != "local_private":
                 self._send_json(403, {"error": "Email export endpoint is disabled in synthetic_demo mode."})
                 return
-            account = (query_params.get("account", [""])[0] or "").strip() or None
-            messages_path = self._repo_root / "data" / "parsed" / "email" / "messages.jsonl"
-            payload = export_emails_payload(messages_path, account=account)
-            slug = sanitize_account_subdir(account) if account else "all"
-            self._send_json_download(payload, f"prm-emails-{slug}.json")
+            try:
+                account = (query_params.get("account", [""])[0] or "").strip() or None
+                messages_path = self._repo_root / "data" / "parsed" / "email" / "messages.jsonl"
+                payload = export_emails_payload(messages_path, account=account)
+                slug = sanitize_account_subdir(account) if account else "all"
+                self._send_json_download(payload, f"prm-emails-{slug}.json")
+            except Exception as exc:
+                self._send_json(500, {"error": f"Email export failed: {exc}"})
             return
 
         if parsed_path == "/api/export/contacts":
             if self._mode != "local_private":
                 self._send_json(403, {"error": "Contact export endpoint is disabled in synthetic_demo mode."})
                 return
-            account = (query_params.get("account", [""])[0] or "").strip() or None
-            data = self._load_active_dataset()
-            messages_path = self._repo_root / "data" / "parsed" / "email" / "messages.jsonl"
-            payload = export_contacts_payload(data.get("contacts", []), messages_path, account=account)
-            slug = sanitize_account_subdir(account) if account else "all"
-            self._send_json_download(payload, f"prm-contacts-{slug}.json")
+            try:
+                account = (query_params.get("account", [""])[0] or "").strip() or None
+                data = self._load_active_dataset()
+                messages_path = self._repo_root / "data" / "parsed" / "email" / "messages.jsonl"
+                payload = export_contacts_payload(data.get("contacts", []), messages_path, account=account)
+                slug = sanitize_account_subdir(account) if account else "all"
+                self._send_json_download(payload, f"prm-contacts-{slug}.json")
+            except Exception as exc:
+                self._send_json(500, {"error": f"Contact export failed: {exc}"})
             return
 
         if parsed_path == "/api/interactions/shared":
@@ -1196,8 +1235,11 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
             if self._mode != "local_private":
                 self._send_json(403, {"error": "Identity map export is disabled in synthetic_demo mode."})
                 return
-            payload = load_identity_map(self._rules_dir)
-            self._send_json_download(payload, "prm-identity-map.json")
+            try:
+                payload = load_identity_map(self._rules_dir)
+                self._send_json_download(payload, "prm-identity-map.json")
+            except Exception as exc:
+                self._send_json(500, {"error": f"Identity map export failed: {exc}"})
             return
 
         super().do_GET()
@@ -1257,17 +1299,40 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
                         {
                             "contact": primary_after,
                             "merged_into_self": True,
+                            "graph_rebuilt": True,
                             "merged_summary": merged_res["summary"],
                         },
                     )
                     return
+
+                # Automatically rebuild curated graph & index when status/is_self/name changes
+                should_rebuild = any(
+                    k in body for k in ("is_self", "status", "display_name", "nickname", "aliases", "photo_tag")
+                )
+                if should_rebuild:
+                    parsed_dir = self._repo_root / "data" / "parsed"
+                    state_dir = self._repo_root / "data" / "state"
+                    curated_dir = self._data_file.parent
+                    build_curated(
+                        parsed_dir=parsed_dir,
+                        state_dir=state_dir,
+                        out_dir=curated_dir,
+                        rules_dir=self._rules_dir,
+                        dataset_mode="local_private",
+                    )
+                    build_sqlite_index(parsed_dir, curated_dir, state_dir / "prm.sqlite")
+                    ds_after = json.loads(self._data_file.read_text(encoding="utf-8"))
+                    updated = next(
+                        (c for c in ds_after.get("contacts", []) if c.get("id") == contact_id),
+                        updated,
+                    )
             except KeyError as exc:
                 self._send_json(404, {"error": str(exc)})
                 return
             except (ValueError, json.JSONDecodeError) as exc:
                 self._send_json(400, {"error": str(exc)})
                 return
-            self._send_json(200, {"contact": updated, "merged_into_self": False})
+            self._send_json(200, {"contact": updated, "merged_into_self": False, "graph_rebuilt": True})
             return
 
         merge_match = MERGE_ROUTE_RE.match(parsed_path)
@@ -1400,6 +1465,24 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(400, {"error": str(exc)})
             return
 
+        if parsed_path == "/api/graph/rebuild":
+            try:
+                parsed_dir = self._repo_root / "data" / "parsed"
+                state_dir = self._repo_root / "data" / "state"
+                curated_dir = self._data_file.parent
+                summary = build_curated(
+                    parsed_dir=parsed_dir,
+                    state_dir=state_dir,
+                    out_dir=curated_dir,
+                    rules_dir=self._rules_dir,
+                    dataset_mode="local_private",
+                )
+                index_stats = build_sqlite_index(parsed_dir, curated_dir, state_dir / "prm.sqlite")
+                self._send_json(200, {"summary": summary, "index": index_stats})
+            except Exception as exc:
+                self._send_json(500, {"error": f"Graph rebuild failed: {exc}"})
+            return
+
         if parsed_path == "/api/sync/dry-run":
             try:
                 body = self._read_json_body()
@@ -1430,8 +1513,9 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
         self._send_json(404, {"error": "Unknown API endpoint"})
 
 
-class ReusableTCPServer(socketserver.TCPServer):
+class ReusableTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
+    daemon_threads = True
 
 
 def _snapshot_py_mtimes(scripts_dir: Path) -> dict[str, float]:

@@ -4,6 +4,24 @@ All notable changes to `prm` (Personal Relationship Manager) are documented in t
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-26
+
+### Added
+
+- **Relationship Graph Radio Selectors & Live Rebuild** (`schemas/relationship-edge.schema.json`, `scripts/build_curated.py`, `scripts/serve_local.py`, `web/`):
+  - Added `via_emails[]` metadata on relationship edges tracking the exact participating email addresses.
+  - Integrated **email radio buttons** directly beside each linked email address in the top-right person summary (`All emails` + one radio per address) while keeping email pills clickable to inspect message history.
+  - Added **Sources radio selector** (`All sources` + one radio per `source_origin`) inside **Selected Node Details**, with the **Sort connections** selector positioned directly below it.
+  - Added **`Update Graph`** button (`POST /api/graph/rebuild`) and automatic graph/SQLite index rebuilds on contact curation, `is_self`, and structured name updates.
+- **Counts on Export Buttons** (`scripts/serve_local.py`, `web/`):
+  - Added `account_export_counts` and `identity_map_people_count` to `GET /api/stats`.
+  - **Imports & Rules** buttons now display live counts: **`Export Emails (N)`**, **`Export Contacts (M)`**, and **`Export Identity Map (K)`**.
+
+### Fixed
+
+- Upgraded `ReusableTCPServer` in `scripts/serve_local.py` to `(socketserver.ThreadingMixIn, socketserver.TCPServer)` with `daemon_threads = True` and `allow_reuse_address = True`, preventing dropped connections during concurrent requests or `--reload` restarts.
+- Wrapped `/api/export/identity-map`, `/api/export/emails`, and `/api/export/contacts` in structured JSON error handlers instead of dropping TCP sockets (fixing `Identity map export failed: Failed to fetch`).
+
 ## [0.5.0] - 2026-12-25
 
 ### Added
@@ -123,6 +141,7 @@ Initial public release of `prm` — a local-first, privacy-hardened Personal Rel
 - Write and raw-data export endpoints are disabled (`403`) in `synthetic_demo` mode and on GitHub Pages.
 - Automated privacy scanning runs locally (`.githooks/pre-commit`) and in CI (`privacy-guard.yml`).
 
+[0.6.0]: https://github.com/kreier/prm/releases/tag/v0.6.0
 [0.5.0]: https://github.com/kreier/prm/releases/tag/v0.5.0
 [0.4.0]: https://github.com/kreier/prm/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kreier/prm/releases/tag/v0.3.0

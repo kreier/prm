@@ -736,6 +736,48 @@ th {
   background: var(--danger-soft);
 }
 
+.radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.radio-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.radio-row input[type="radio"] {
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.email-radio-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+
+.email-radio-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.email-radio-row input[type="radio"] {
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 body.modal-open {
   overflow: hidden;
 }
