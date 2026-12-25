@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PRM v0.4.0 — Personal Relationship Manager</title>
-    <link rel="stylesheet" href="styles.css?v=0.4.0" />
+    <title>PRM v0.5.0 — Personal Relationship Manager</title>
+    <link rel="stylesheet" href="styles.css?v=0.5.0" />
   </head>
   <body>
     <header class="topbar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">P</div>
         <div>
-          <h1>Personal Relationship Manager <span class="version-badge" title="Current release version">v0.4.0</span></h1>
+          <h1>Personal Relationship Manager <span class="version-badge" title="Current release version">v0.5.0</span></h1>
           <p class="subtitle">Local-first CRM for email, photos, contacts, and messaging</p>
         </div>
       </div>
@@ -190,19 +190,35 @@
         <div class="card" style="margin-bottom: 1rem;">
           <h2>Export Current State as JSON</h2>
           <p class="muted">
-            Export deduplicated emails or your contact list for either one imported email account or all accounts combined.
+            Every imported email account is listed below alongside <strong>All sources</strong>. Export emails or contacts for any row, or back up your identity map.
           </p>
-          <div class="import-form modal-form">
-            <label class="field">
-              <span>Scope / Email Account</span>
-              <select id="export-account-select" class="status-select" style="padding: 0.45rem 0.65rem; font-size: 0.86rem;">
-                <option value="">All accounts &amp; contacts</option>
-              </select>
-            </label>
-            <div class="import-actions">
-              <button id="export-emails-btn" class="sync-btn on" type="button">Export Emails (JSON)</button>
-              <button id="export-contacts-btn" class="sync-btn on" type="button">Export Contacts (JSON)</button>
-              <button id="export-idmap-btn" class="sync-btn" type="button">Export Identity Map (JSON)</button>
+          <div id="export-sources-list" class="stack"></div>
+          <div class="import-actions" style="margin-top: 0.75rem;">
+            <button id="export-idmap-btn" class="sync-btn" type="button">Export Identity Map (JSON)</button>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom: 1rem;">
+          <h2>Database Maintenance (Reimport &amp; Compare / Reset)</h2>
+          <p class="muted">
+            Your raw backups in <code>data/raw/</code> and identity mappings in <code>rules/overrides/identity_map.local.json</code> are <strong>never</strong> deleted.
+          </p>
+          <div class="import-actions">
+            <button id="reimport-compare-btn" class="sync-btn on" type="button">Reimport &amp; Compare</button>
+          </div>
+          <div id="reimport-compare-result" class="stack" style="margin-top: 0.65rem;" hidden></div>
+          <div style="margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border);">
+            <div class="import-form modal-form">
+              <label class="field">
+                <span>Type <code>RESET</code> to delete derived database files</span>
+                <input id="reset-confirm-input" type="text" placeholder="RESET" />
+              </label>
+              <label class="checkbox-row" style="align-self: end;">
+                <input id="reset-clear-decisions" type="checkbox" />
+                <span>Also clear saved curation decisions</span>
+              </label>
+              <div class="import-actions">
+                <button id="reset-db-btn" class="sync-btn danger-btn" type="button">Delete Derived Database</button>
+              </div>
             </div>
           </div>
         </div>
@@ -227,7 +243,7 @@
     </main>
 
     <footer class="footer">
-      <span>PRM <strong>v0.4.0</strong> — code-only repository; private data stays strictly local in gitignored <code>data/</code>.</span>
+      <span>PRM <strong>v0.5.0</strong> — code-only repository; private data stays strictly local in gitignored <code>data/</code>.</span>
       <span id="dataset-notice"></span>
     </footer>
 
@@ -320,7 +336,13 @@
             <h2 id="shared-interactions-title">Shared Interactions</h2>
             <p id="shared-interactions-subtitle" class="muted" style="margin-bottom: 0;"></p>
           </div>
-          <button id="shared-close-btn" class="modal-close" type="button" aria-label="Close shared interactions">×</button>
+          <div class="topbar-controls">
+            <div class="filters" role="group" aria-label="Email body mode">
+              <button id="interaction-mode-short" class="chip active" type="button">Short preview</button>
+              <button id="interaction-mode-full" class="chip" type="button">Full email</button>
+            </div>
+            <button id="shared-close-btn" class="modal-close" type="button" aria-label="Close shared interactions">×</button>
+          </div>
         </div>
         <div id="shared-interactions-body" class="stack"></div>
         <div class="import-actions" style="margin-top: 0.85rem;">
@@ -329,6 +351,6 @@
       </div>
     </div>
 
-    <script type="module" src="app.js?v=0.4.0"></script>
+    <script type="module" src="app.js?v=0.5.0"></script>
   </body>
 </html>

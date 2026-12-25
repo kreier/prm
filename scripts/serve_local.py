@@ -14,6 +14,7 @@ import functools
 import hashlib
 import http.server
 import json
+import mailbox
 import os
 import re
 import shutil
@@ -22,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -36,10 +38,10 @@ from build_curated import build_curated  # noqa: E402
 from build_index import build_sqlite_index  # noqa: E402
 from export_data import export_contacts_payload, export_emails_payload  # noqa: E402
 from export_sync import export_dry_run_sync  # noqa: E402
-from import_mbox import ingest_mbox_directory, is_mbox_file  # noqa: E402
+from import_mbox import extract_body_and_attachments, ingest_mbox_directory, is_mbox_file  # noqa: E402
 from rules_loader import active_rule_summaries, load_identity_map, load_rule_set  # noqa: E402
 
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.5.0"
 VALID_STATUSES = {"discovered", "candidate", "curated", "ignored"}
 VALID_SYNC_TARGETS = {"iphone", "google", "carddav"}
 VALID_NAME_ORDERS = {"given_family", "family_given"}
@@ -49,6 +51,18 @@ MERGE_ROUTE_RE = re.compile(r"^/api/contacts/([A-Za-z0-9_-]+)/merge$")
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 MAX_UPLOAD_BYTES = 512 * 1024 * 1024  # 512 MiB per uploaded mbox file
 SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+ILLEGAL_FILENAME_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def sanitize_upload_filename(raw_name: str) -> str:
+    """Return a safe single-segment filename preserving Unicode letters (e.g. umlauts) and extensionless names."""
+    decoded = unquote(raw_name or "").replace("\\", "/").split("/")[-1]
+    base = unicodedata.normalize("NFC", decoded).strip()
+    base = ILLEGAL_FILENAME_CHARS_RE.sub("_", base)
+    base = re.sub(r"\s+", " ", base).strip(" .")
+    if not base or base in {".", ".."}:
+        raise ValueError("Invalid or empty filename.")
+    return base[:128]
 
 
 def _atomic_write_json(path: Path, data: Any) -> None:
@@ -65,13 +79,161 @@ def _is_loopback_host(host_header: str) -> bool:
     return host in ALLOWED_HOSTS
 
 
-def sanitize_upload_filename(raw_name: str) -> str:
-    """Return a safe single-segment filename while preserving extensionless names."""
-    base = unquote(raw_name or "").replace("\\", "/").split("/")[-1].strip()
-    base = SAFE_NAME_RE.sub("_", base).strip("._")
-    if not base:
-        raise ValueError("Invalid or empty filename.")
-    return base[:128]
+def _load_full_email_body(msg: dict[str, Any], raw_email_dir: Path) -> str:
+    """Return full plain-text body with preserved line breaks from record or raw mbox."""
+    if msg.get("body"):
+        return str(msg["body"]).replace("\r\n", "\n").replace("\r", "\n").strip()
+
+    for src in msg.get("sources") or []:
+        rel = str(src.get("file") or "").strip()
+        idx = src.get("index")
+        if not rel or idx is None:
+            continue
+        candidate = (raw_email_dir / rel).resolve()
+        try:
+            candidate.relative_to(raw_email_dir.resolve())
+        except ValueError:
+            continue
+        if not candidate.is_file():
+            continue
+        try:
+            box = mailbox.mbox(str(candidate))
+            try:
+                raw_msg = box.get(int(idx))
+                if raw_msg is None:
+                    continue
+                body, _ = extract_body_and_attachments(raw_msg)
+                return body.replace("\r\n", "\n").replace("\r", "\n").strip()
+            finally:
+                box.close()
+        except Exception:
+            continue
+
+    return str(msg.get("snippet") or "")
+
+
+def reset_derived_database(
+    repo_root: Path,
+    clear_decisions: bool = False,
+) -> dict[str, Any]:
+    """Delete derived parsed/curated/index files while keeping raw backups and identity_map safe."""
+    removed: list[str] = []
+    data_root = repo_root / "data"
+
+    for subdir in ("parsed", "curated"):
+        base = data_root / subdir
+        if not base.exists():
+            continue
+        for item in sorted(base.rglob("*"), reverse=True):
+            if item.is_file() and item.name not in {".gitkeep", "README.md"}:
+                item.unlink()
+                removed.append(item.relative_to(repo_root).as_posix())
+
+    state_dir = data_root / "state"
+    if state_dir.exists():
+        for item in sorted(state_dir.iterdir()):
+            if not item.is_file() or item.name in {".gitkeep", "README.md"}:
+                continue
+            if item.name == "curation-decisions.json" and not clear_decisions:
+                continue
+            item.unlink()
+            removed.append(item.relative_to(repo_root).as_posix())
+
+    return {
+        "removed_count": len(removed),
+        "raw_preserved": True,
+        "identity_map_preserved": True,
+        "decisions_cleared": clear_decisions,
+    }
+
+
+def _snapshot_metrics(repo_root: Path, data_file: Path) -> dict[str, Any]:
+    messages_path = repo_root / "data" / "parsed" / "email" / "messages.jsonl"
+    manifest_path = repo_root / "data" / "state" / "email-manifest.json"
+    msg_ids: set[str] = set()
+    by_account: dict[str, int] = {}
+    if messages_path.exists():
+        for line in messages_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            obj = json.loads(line)
+            msg_ids.add(obj["canonical_id"])
+            for s in obj.get("sources") or []:
+                acct = str(s.get("account") or "").strip() or "(unlabeled)"
+                by_account[acct] = by_account.get(acct, 0) + 1
+    contacts_count = 0
+    if data_file.exists():
+        ds = json.loads(data_file.read_text(encoding="utf-8"))
+        contacts_count = len(ds.get("contacts") or [])
+    dupes = 0
+    if manifest_path.exists():
+        man = json.loads(manifest_path.read_text(encoding="utf-8"))
+        dupes = sum(int(m.get("duplicates_merged") or 0) for m in (man.get("files") or {}).values())
+    return {
+        "msg_ids": msg_ids,
+        "unique_messages": len(msg_ids),
+        "contacts_total": contacts_count,
+        "duplicates_merged": dupes,
+        "by_account": by_account,
+    }
+
+
+def reimport_and_compare(
+    repo_root: Path,
+    rules_dir: Path,
+    data_file: Path,
+) -> dict[str, Any]:
+    """Freshly re-ingest data/raw/email/, rebuild curated + SQLite, and return before/after diff."""
+    before = _snapshot_metrics(repo_root, data_file)
+    parsed_dir = repo_root / "data" / "parsed"
+    state_dir = repo_root / "data" / "state"
+    raw_email_dir = repo_root / "data" / "raw" / "email"
+    curated_dir = data_file.parent
+
+    # Clear ONLY email parsed outputs + email manifest so raw files and decisions stay intact
+    msg_file = parsed_dir / "email" / "messages.jsonl"
+    if msg_file.exists():
+        msg_file.unlink()
+    man_file = state_dir / "email-manifest.json"
+    if man_file.exists():
+        man_file.unlink()
+
+    raw_email_dir.mkdir(parents=True, exist_ok=True)
+    imp_stats = ingest_mbox_directory(
+        input_dir=raw_email_dir,
+        output_dir=parsed_dir / "email",
+        manifest_path=man_file,
+    )
+    summary = build_curated(
+        parsed_dir=parsed_dir,
+        state_dir=state_dir,
+        out_dir=curated_dir,
+        rules_dir=rules_dir,
+        dataset_mode="local_private",
+    )
+    index_stats = build_sqlite_index(parsed_dir, curated_dir, state_dir / "prm.sqlite")
+    after = _snapshot_metrics(repo_root, data_file)
+
+    added_ids = after["msg_ids"] - before["msg_ids"]
+    removed_ids = before["msg_ids"] - after["msg_ids"]
+    return {
+        "import": imp_stats,
+        "summary": summary,
+        "index": index_stats,
+        "compare": {
+            "messages_before": before["unique_messages"],
+            "messages_after": after["unique_messages"],
+            "messages_added": len(added_ids),
+            "messages_removed": len(removed_ids),
+            "contacts_before": before["contacts_total"],
+            "contacts_after": after["contacts_total"],
+            "duplicates_before": before["duplicates_merged"],
+            "duplicates_after": after["duplicates_merged"],
+            "by_account_before": before["by_account"],
+            "by_account_after": after["by_account"],
+        },
+    }
 
 
 def sanitize_account_subdir(account: str) -> str:
@@ -254,6 +416,9 @@ def find_shared_interactions(
     contact_a: dict[str, Any],
     contact_b: dict[str, Any],
     parsed_dir: Path,
+    *,
+    full: bool = False,
+    raw_email_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Return shared emails, messaging records, and photo events linking two contacts."""
     ea, pa, la = _contact_match_tokens(contact_a)
@@ -288,6 +453,11 @@ def find_shared_interactions(
                         if str(s.get("account") or "").strip()
                     }
                 )
+                snippet_val = msg.get("snippet") or ""
+                if full and msg.get("channel", "email") == "email" and raw_email_dir is not None:
+                    body_text = _load_full_email_body(msg, raw_email_dir)
+                else:
+                    body_text = snippet_val
                 shared.append(
                     {
                         "canonical_id": msg.get("canonical_id"),
@@ -298,7 +468,8 @@ def find_shared_interactions(
                         "cc": msg.get("cc") or [],
                         "participants": participants,
                         "subject": msg.get("subject") or "",
-                        "snippet": msg.get("snippet") or "",
+                        "snippet": snippet_val,
+                        "body": body_text,
                         "accounts": accounts,
                         "is_group": len(set(p.lower() for p in participants if p)) >= 3,
                         "attachment_count": int(msg.get("attachment_count") or 0),
@@ -347,7 +518,13 @@ def find_shared_interactions(
     }
 
 
-def find_interactions_by_email(email_addr: str, parsed_dir: Path) -> dict[str, Any]:
+def find_interactions_by_email(
+    email_addr: str,
+    parsed_dir: Path,
+    *,
+    full: bool = False,
+    raw_email_dir: Path | None = None,
+) -> dict[str, Any]:
     """Return all email interactions involving a specific email address (newest first)."""
     target = email_addr.strip().lower()
     items: list[dict[str, Any]] = []
@@ -369,6 +546,12 @@ def find_interactions_by_email(email_addr: str, parsed_dir: Path) -> dict[str, A
                         if str(s.get("account") or "").strip()
                     }
                 )
+                snippet_val = msg.get("snippet") or ""
+                body_text = (
+                    _load_full_email_body(msg, raw_email_dir)
+                    if full and raw_email_dir is not None
+                    else snippet_val
+                )
                 items.append(
                     {
                         "canonical_id": msg.get("canonical_id"),
@@ -379,7 +562,8 @@ def find_interactions_by_email(email_addr: str, parsed_dir: Path) -> dict[str, A
                         "cc": msg.get("cc") or [],
                         "participants": msg.get("participants") or [],
                         "subject": msg.get("subject") or "",
-                        "snippet": msg.get("snippet") or "",
+                        "snippet": snippet_val,
+                        "body": body_text,
                         "accounts": accounts,
                         "is_group": len(set(participants)) >= 3,
                         "attachment_count": int(msg.get("attachment_count") or 0),
@@ -979,7 +1163,14 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
             if ca is None or cb is None:
                 self._send_json(404, {"error": "One or both contacts were not found."})
                 return
-            result = find_shared_interactions(ca, cb, self._repo_root / "data" / "parsed")
+            full_flag = query_params.get("full", ["0"])[0] in {"1", "true", "yes"}
+            result = find_shared_interactions(
+                ca,
+                cb,
+                self._repo_root / "data" / "parsed",
+                full=full_flag,
+                raw_email_dir=self._repo_root / "data" / "raw" / "email",
+            )
             self._send_json(200, result)
             return
 
@@ -991,7 +1182,13 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
             if not email_addr:
                 self._send_json(400, {"error": "Query parameter 'email' is required."})
                 return
-            result = find_interactions_by_email(email_addr, self._repo_root / "data" / "parsed")
+            full_flag = query_params.get("full", ["0"])[0] in {"1", "true", "yes"}
+            result = find_interactions_by_email(
+                email_addr,
+                self._repo_root / "data" / "parsed",
+                full=full_flag,
+                raw_email_dir=self._repo_root / "data" / "raw" / "email",
+            )
             self._send_json(200, result)
             return
 
@@ -1170,6 +1367,33 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
                     rules_dir=self._rules_dir,
                     data_file=self._data_file,
                     account=account,
+                )
+                self._send_json(200, result)
+            except (ValueError, json.JSONDecodeError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            return
+
+        if parsed_path == "/api/import/mbox/reimport-compare":
+            try:
+                result = reimport_and_compare(
+                    repo_root=self._repo_root,
+                    rules_dir=self._rules_dir,
+                    data_file=self._data_file,
+                )
+                self._send_json(200, result)
+            except (ValueError, json.JSONDecodeError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            return
+
+        if parsed_path == "/api/database/reset":
+            try:
+                body = self._read_json_body()
+                if str(body.get("confirm") or "").strip().upper() != "RESET":
+                    raise ValueError('Type "RESET" in the confirmation field to delete derived database files.')
+                clear_decisions = bool(body.get("clear_decisions", False))
+                result = reset_derived_database(
+                    repo_root=self._repo_root,
+                    clear_decisions=clear_decisions,
                 )
                 self._send_json(200, result)
             except (ValueError, json.JSONDecodeError) as exc:

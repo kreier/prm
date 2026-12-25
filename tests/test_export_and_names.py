@@ -25,6 +25,9 @@ from serve_local import (  # noqa: E402
     find_interactions_by_email,
     find_shared_interactions,
     merge_contacts_in_identity_map,
+    reimport_and_compare,
+    reset_derived_database,
+    sanitize_upload_filename,
 )
 
 
@@ -473,6 +476,74 @@ class TestExportAndNames(unittest.TestCase):
             by_addr = find_interactions_by_email("alice@example.com", parsed_dir)
             self.assertEqual(by_addr["count"], 2)
             self.assertEqual(by_addr["interactions"][0]["subject"], "Solo note to Clara")
+
+    def test_unicode_filenames_full_email_body_reimport_and_reset(self):
+        # German umlauts and Vietnamese diacritics preserved safely
+        self.assertEqual(sanitize_upload_filename("Entwürfe"), "Entwürfe")
+        self.assertEqual(sanitize_upload_filename("Thư-đã-gửi"), "Thư-đã-gửi")
+        self.assertEqual(sanitize_upload_filename("../../bad<>:name"), "bad___name")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            rules_dir = base / "rules"
+            (rules_dir / "overrides").mkdir(parents=True)
+            for name in ("ingestion", "curation", "contact_sync"):
+                (rules_dir / f"{name}.default.json").write_text(
+                    (REPO_ROOT / "rules" / f"{name}.default.json").read_text(encoding="utf-8"),
+                    encoding="utf-8",
+                )
+            id_map_path = rules_dir / "overrides" / "identity_map.local.json"
+            id_map_path.write_text(json.dumps({"version": 1, "people": []}), encoding="utf-8")
+
+            raw_dir = base / "data" / "raw" / "email" / "acct-alpha"
+            raw_dir.mkdir(parents=True)
+            mbox_file = raw_dir / "Entwürfe"
+            mbox_file.write_text(
+                "From alice@example.com Mon May 01 09:00:00 2026\n"
+                "From: Alice <alice@example.com>\n"
+                "To: Ben <ben@example.org>\n"
+                "Subject: Multi-line test\n"
+                "Date: Mon, 01 May 2026 09:00:00 +0000\n"
+                "Message-ID: <ml-1@example.com>\n\n"
+                "Line one\r\nLine two\r\n\r\nParagraph two.\n",
+                encoding="utf-8",
+            )
+            parsed_dir = base / "data" / "parsed"
+            state_dir = base / "data" / "state"
+            curated_dir = base / "data" / "curated"
+            dataset_file = curated_dir / "dataset.json"
+
+            ingest_mbox_directory(base / "data" / "raw" / "email", parsed_dir / "email", state_dir / "email-manifest.json")
+            build_curated(
+                parsed_dir=parsed_dir,
+                state_dir=state_dir,
+                out_dir=curated_dir,
+                rules_dir=rules_dir,
+                dataset_mode="local_private",
+                reference_date=datetime(2026, 5, 10, tzinfo=timezone.utc),
+            )
+
+            full_res = find_interactions_by_email(
+                "alice@example.com",
+                parsed_dir,
+                full=True,
+                raw_email_dir=base / "data" / "raw" / "email",
+            )
+            self.assertIn("Line one\nLine two\n\nParagraph two.", full_res["interactions"][0]["body"])
+
+            # Reimport & compare converges idempotently
+            cmp_res = reimport_and_compare(base, rules_dir, dataset_file)
+            self.assertEqual(cmp_res["compare"]["messages_before"], 1)
+            self.assertEqual(cmp_res["compare"]["messages_after"], 1)
+            self.assertEqual(cmp_res["compare"]["messages_added"], 0)
+            self.assertEqual(cmp_res["compare"]["messages_removed"], 0)
+
+            # Safe database reset deletes derived files but preserves raw mbox & identity map
+            reset_res = reset_derived_database(base, clear_decisions=False)
+            self.assertGreater(reset_res["removed_count"], 0)
+            self.assertTrue(mbox_file.exists())
+            self.assertTrue(id_map_path.exists())
+            self.assertFalse(dataset_file.exists())
 
 
 if __name__ == "__main__":

@@ -6,6 +6,8 @@ const state = {
   query: "",
   selectedNodeId: null,
   graphSort: "interactions",
+  interactionFullMode: false,
+  interactionContext: null,
   editingContactId: null,
   iphoneOverrides: new Map(),
   statusOverrides: new Map(),
@@ -584,7 +586,40 @@ function closeSharedInteractionsModal() {
   document.body.classList.remove("modal-open");
 }
 
+function renderInteractionCards(items) {
+  const showFull = state.interactionFullMode;
+  return items
+    .map(
+      (item) => {
+        const textContent = showFull ? (item.body || item.snippet || "") : (item.snippet || "");
+        return `
+      <div class="item-box">
+        <strong>${escapeHtml(item.subject || "(No subject)")}</strong>
+        <div style="margin-top:0.2rem;">
+          <span class="badge">${escapeHtml(item.channel)}</span>
+          <span class="badge">${escapeHtml((item.timestamp || "").slice(0, 10) || "undated")}</span>
+          ${item.is_group ? '<span class="badge candidate">group</span>' : ""}
+          ${(item.accounts || []).map((a) => `<span class="badge curated">${escapeHtml(a)}</span>`).join("")}
+          ${item.attachment_count ? `<span class="badge">${escapeHtml(item.attachment_count)} attachment${item.attachment_count === 1 ? "" : "s"}</span>` : ""}
+        </div>
+        ${item.from ? `<div class="muted" style="margin:0.3rem 0 0;font-size:0.82rem;"><strong>From:</strong> ${escapeHtml(item.from)}</div>` : ""}
+        ${(item.to || []).length ? `<div class="muted" style="margin:0.1rem 0 0;font-size:0.82rem;"><strong>To:</strong> ${escapeHtml(item.to.join(", "))}</div>` : ""}
+        ${textContent ? `<div class="${showFull ? "interaction-body" : ""}" style="${showFull ? "" : "margin-top:0.35rem;font-size:0.86rem;"}">${escapeHtml(textContent)}</div>` : ""}
+      </div>`;
+      }
+    )
+    .join("");
+}
+
+function syncInteractionModeButtons() {
+  document.getElementById("interaction-mode-short")?.classList.toggle("active", !state.interactionFullMode);
+  document.getElementById("interaction-mode-full")?.classList.toggle("active", state.interactionFullMode);
+}
+
 async function openSharedInteractionsModal(contactAId, contactBId) {
+  state.interactionContext = { type: "shared", a: contactAId, b: contactBId };
+  syncInteractionModeButtons();
+
   const modal = document.getElementById("shared-interactions-modal");
   const title = document.getElementById("shared-interactions-title");
   const subtitle = document.getElementById("shared-interactions-subtitle");
@@ -606,11 +641,12 @@ async function openSharedInteractionsModal(contactAId, contactBId) {
   }
 
   try {
+    const fullParam = state.interactionFullMode ? "&full=1" : "";
     const res = await fetchJson(
-      `/api/interactions/shared?a=${encodeURIComponent(contactAId)}&b=${encodeURIComponent(contactBId)}`
+      `/api/interactions/shared?a=${encodeURIComponent(contactAId)}&b=${encodeURIComponent(contactBId)}${fullParam}`
     );
     const items = res.interactions || [];
-    subtitle.textContent = `${items.length} shared interaction${items.length === 1 ? "" : "s"} found across all linked emails, messages, and photos.`;
+    subtitle.textContent = `${items.length} shared interaction${items.length === 1 ? "" : "s"} found across all linked emails, messages, and photos (${state.interactionFullMode ? "full content" : "short preview"}).`;
     if (!items.length) {
       body.innerHTML = `<div class="item-box muted" style="margin:0;">No matching raw interactions found.</div>`;
       return;
@@ -622,28 +658,10 @@ async function openSharedInteractionsModal(contactAId, contactBId) {
   }
 }
 
-function renderInteractionCards(items) {
-  return items
-    .map(
-      (item) => `
-      <div class="item-box">
-        <strong>${escapeHtml(item.subject || "(No subject)")}</strong>
-        <div style="margin-top:0.2rem;">
-          <span class="badge">${escapeHtml(item.channel)}</span>
-          <span class="badge">${escapeHtml((item.timestamp || "").slice(0, 10) || "undated")}</span>
-          ${item.is_group ? '<span class="badge candidate">group</span>' : ""}
-          ${(item.accounts || []).map((a) => `<span class="badge curated">${escapeHtml(a)}</span>`).join("")}
-          ${item.attachment_count ? `<span class="badge">${escapeHtml(item.attachment_count)} attachment${item.attachment_count === 1 ? "" : "s"}</span>` : ""}
-        </div>
-        ${item.from ? `<div class="muted" style="margin:0.3rem 0 0;font-size:0.82rem;"><strong>From:</strong> ${escapeHtml(item.from)}</div>` : ""}
-        ${(item.to || []).length ? `<div class="muted" style="margin:0.1rem 0 0;font-size:0.82rem;"><strong>To:</strong> ${escapeHtml(item.to.join(", "))}</div>` : ""}
-        ${item.snippet ? `<div style="margin-top:0.35rem;font-size:0.86rem;">${escapeHtml(item.snippet)}</div>` : ""}
-      </div>`
-    )
-    .join("");
-}
-
 async function openEmailInteractionsModal(emailAddr) {
+  state.interactionContext = { type: "email", email: emailAddr };
+  syncInteractionModeButtons();
+
   const modal = document.getElementById("shared-interactions-modal");
   const title = document.getElementById("shared-interactions-title");
   const subtitle = document.getElementById("shared-interactions-subtitle");
@@ -663,15 +681,26 @@ async function openEmailInteractionsModal(emailAddr) {
   }
 
   try {
-    const res = await fetchJson(`/api/interactions/by-email?email=${encodeURIComponent(emailAddr)}`);
+    const fullParam = state.interactionFullMode ? "&full=1" : "";
+    const res = await fetchJson(`/api/interactions/by-email?email=${encodeURIComponent(emailAddr)}${fullParam}`);
     const items = res.interactions || [];
-    subtitle.textContent = `${items.length} email${items.length === 1 ? "" : "s"} involving ${emailAddr}.`;
+    subtitle.textContent = `${items.length} email${items.length === 1 ? "" : "s"} involving ${emailAddr} (${state.interactionFullMode ? "full content" : "short preview"}).`;
     body.innerHTML = items.length
       ? renderInteractionCards(items)
       : `<div class="item-box muted" style="margin:0;">No matching emails found.</div>`;
   } catch (err) {
     subtitle.textContent = "Could not load emails.";
     body.innerHTML = `<div class="item-box conflict">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function reloadCurrentInteractionModal() {
+  const ctx = state.interactionContext;
+  if (!ctx) return;
+  if (ctx.type === "shared") {
+    await openSharedInteractionsModal(ctx.a, ctx.b);
+  } else if (ctx.type === "email") {
+    await openEmailInteractionsModal(ctx.email);
   }
 }
 
@@ -784,6 +813,15 @@ function updateImportControls() {
   scanBtn.disabled = !enabled;
   if (fileInput) fileInput.disabled = !enabled;
   if (accountInput) accountInput.disabled = !enabled;
+
+  const reimportBtn = document.getElementById("reimport-compare-btn");
+  const resetBtn = document.getElementById("reset-db-btn");
+  const resetInput = document.getElementById("reset-confirm-input");
+  const resetClear = document.getElementById("reset-clear-decisions");
+  if (reimportBtn) reimportBtn.disabled = !enabled;
+  if (resetBtn) resetBtn.disabled = !enabled;
+  if (resetInput) resetInput.disabled = !enabled;
+  if (resetClear) resetClear.disabled = !enabled;
 
   if (!enabled && note) {
     note.innerHTML =
@@ -1059,28 +1097,59 @@ function triggerJsonDownload(payload, filename) {
 }
 
 function populateExportAccountSelect() {
-  const select = document.getElementById("export-account-select");
-  if (!select) return;
-  const previous = select.value;
-  const accounts = Array.from(
-    new Set(
-      (state.dataset.ingestion_runs || [])
-        .map((r) => (r.account || "").trim())
-        .filter(Boolean)
-    )
-  ).sort();
+  const container = document.getElementById("export-sources-list");
+  if (!container) return;
 
-  select.innerHTML =
-    `<option value="">All accounts &amp; contacts</option>` +
-    accounts.map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("");
-  if (accounts.includes(previous)) {
-    select.value = previous;
+  const accountMap = new Map();
+  for (const r of state.dataset.ingestion_runs || []) {
+    const acct = (r.account || "").trim();
+    if (!acct) continue;
+    const entry = accountMap.get(acct) || { files: 0, messages: 0, channel: r.channel || "email" };
+    entry.files += 1;
+    entry.messages += Number(r.new_unique_added || 0);
+    accountMap.set(acct, entry);
   }
+
+  const rows = [
+    {
+      account: "",
+      title: "All sources & contacts",
+      meta: `${state.dataset.summary?.unique_messages || 0} unique messages · ${state.dataset.contacts?.length || 0} contacts`,
+    },
+    ...Array.from(accountMap.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([acct, info]) => ({
+        account: acct,
+        title: acct,
+        meta: `${info.channel} · ${info.files} archive file${info.files === 1 ? "" : "s"} · ${info.messages} unique added`,
+      })),
+  ];
+
+  container.innerHTML = rows
+    .map(
+      (r) => `
+      <div class="item-box export-row">
+        <div>
+          <strong>${escapeHtml(r.title)}</strong>
+          <div class="muted" style="margin:0.1rem 0 0;font-size:0.82rem;">${escapeHtml(r.meta)}</div>
+        </div>
+        <div class="import-actions">
+          <button class="sync-btn on" type="button" data-export-kind="emails" data-export-account="${escapeHtml(r.account)}">Export Emails (JSON)</button>
+          <button class="sync-btn on" type="button" data-export-kind="contacts" data-export-account="${escapeHtml(r.account)}">Export Contacts (JSON)</button>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  container.querySelectorAll("[data-export-kind]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      handleExportJson(btn.getAttribute("data-export-kind"), btn.getAttribute("data-export-account") || "");
+    });
+  });
 }
 
-async function handleExportJson(kind) {
-  const select = document.getElementById("export-account-select");
-  const account = (select?.value || "").trim();
+async function handleExportJson(kind, accountOverride = "") {
+  const account = (accountOverride || "").trim();
   const slug = account ? account.toLowerCase().replace(/[^a-z0-9._-]+/g, "-") : "all";
 
   if (state.writable) {
@@ -1493,11 +1562,85 @@ function wireNavigation() {
     });
   });
 
+async function handleReimportCompare() {
+  if (!state.writable) {
+    showImportToast("Start with --local to run Reimport & Compare.", true);
+    return;
+  }
+  const btn = document.getElementById("reimport-compare-btn");
+  const resultEl = document.getElementById("reimport-compare-result");
+  if (btn) btn.disabled = true;
+  try {
+    showImportToast("Re-importing all archives from data/raw/email/ and comparing…");
+    const res = await fetchJson("/api/import/mbox/reimport-compare", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    const cmp = res.compare || {};
+    await refreshAllViews();
+    if (resultEl) {
+      resultEl.innerHTML = `
+        <div class="item-box">
+          <strong>Reimport &amp; Compare Summary</strong>
+          <div style="margin-top:0.3rem;">
+            <span class="badge">Messages: ${escapeHtml(cmp.messages_before)} → ${escapeHtml(cmp.messages_after)}</span>
+            <span class="badge curated">+${escapeHtml(cmp.messages_added)} added</span>
+            <span class="badge ${cmp.messages_removed ? "conflict" : ""}">-${escapeHtml(cmp.messages_removed)} removed</span>
+            <span class="badge">Contacts: ${escapeHtml(cmp.contacts_before)} → ${escapeHtml(cmp.contacts_after)}</span>
+            <span class="badge">Dupes merged: ${escapeHtml(cmp.duplicates_before)} → ${escapeHtml(cmp.duplicates_after)}</span>
+          </div>
+        </div>`;
+      resultEl.hidden = false;
+    }
+    showImportToast("Reimport & compare complete (raw backups and identity map untouched).");
+  } catch (err) {
+    showImportToast(`Reimport failed: ${err.message}`, true);
+  } finally {
+    if (btn) btn.disabled = !state.writable;
+  }
+}
+
+async function handleResetDatabase() {
+  if (!state.writable) {
+    showImportToast("Start with --local to reset derived database files.", true);
+    return;
+  }
+  const confirmVal = (document.getElementById("reset-confirm-input")?.value || "").trim();
+  const clearDecisions = Boolean(document.getElementById("reset-clear-decisions")?.checked);
+  if (confirmVal.toUpperCase() !== "RESET") {
+    showImportToast('Type "RESET" in the confirmation field first.', true);
+    return;
+  }
+  try {
+    const res = await fetchJson("/api/database/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: confirmVal, clear_decisions: clearDecisions }),
+    });
+    document.getElementById("reset-confirm-input").value = "";
+    await refreshAllViews();
+    showImportToast(
+      `Deleted ${res.removed_count} derived database file(s). Raw backups and identity_map.local.json preserved.`
+    );
+  } catch (err) {
+    showImportToast(`Reset failed: ${err.message}`, true);
+  }
+}
+
   document.getElementById("dry-run-sync-btn").addEventListener("click", runDryRunSync);
   document.getElementById("import-upload-btn")?.addEventListener("click", handleUploadMbox);
   document.getElementById("import-scan-btn")?.addEventListener("click", handleScanMboxFolder);
-  document.getElementById("export-emails-btn")?.addEventListener("click", () => handleExportJson("emails"));
-  document.getElementById("export-contacts-btn")?.addEventListener("click", () => handleExportJson("contacts"));
+  document.getElementById("reimport-compare-btn")?.addEventListener("click", handleReimportCompare);
+  document.getElementById("reset-db-btn")?.addEventListener("click", handleResetDatabase);
+  document.getElementById("interaction-mode-short")?.addEventListener("click", () => {
+    state.interactionFullMode = false;
+    reloadCurrentInteractionModal();
+  });
+  document.getElementById("interaction-mode-full")?.addEventListener("click", () => {
+    state.interactionFullMode = true;
+    reloadCurrentInteractionModal();
+  });
   document.getElementById("export-idmap-btn")?.addEventListener("click", async () => {
     if (state.writable) {
       try {

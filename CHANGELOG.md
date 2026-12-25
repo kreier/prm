@@ -4,6 +4,23 @@ All notable changes to `prm` (Personal Relationship Manager) are documented in t
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-25
+
+### Added
+
+- **Short Preview / Full Email Toggle** (`scripts/serve_local.py`, `web/`):
+  - Added **`Short preview` / `Full email`** switch pills in the interactions modal header.
+  - Added `?full=1` on `/api/interactions/shared` and `/api/interactions/by-email`, reading full plain-text bodies on demand from immutable archives in `data/raw/email/` while preserving line breaks (`\r\n` → `\n` and `white-space: pre-wrap`).
+- **Per-Source Export Rows** (`web/`):
+  - Replaced the export dropdown in **Imports & Rules** with one row per imported email account plus **All sources & contacts**, each with its own **Export Emails (JSON)** and **Export Contacts (JSON)** buttons alongside **Export Identity Map (JSON)**.
+- **Database Maintenance (`Reimport & Compare` + `Delete Derived Database`)** (`scripts/serve_local.py`, `web/`):
+  - Added `POST /api/import/mbox/reimport-compare` to freshly re-ingest `data/raw/email/`, rebuild `dataset.json` + `prm.sqlite`, and display a before/after diff (messages, `+added`, `-removed`, contacts, duplicates merged).
+  - Added `POST /api/database/reset` (requires typing **`RESET`**) to delete derived files while keeping `data/raw/` and `rules/overrides/identity_map.local.json` intact (with an optional unchecked checkbox for clearing `curation-decisions.json`).
+
+### Fixed
+
+- Preserved Unicode letters and diacritics (e.g., German umlauts, Vietnamese diacritics) in `sanitize_upload_filename` using `NFC` normalization while still blocking path separators, control chars, and Windows-illegal filename characters.
+
 ## [0.4.0] - 2026-12-25
 
 ### Added
@@ -106,6 +123,7 @@ Initial public release of `prm` — a local-first, privacy-hardened Personal Rel
 - Write and raw-data export endpoints are disabled (`403`) in `synthetic_demo` mode and on GitHub Pages.
 - Automated privacy scanning runs locally (`.githooks/pre-commit`) and in CI (`privacy-guard.yml`).
 
+[0.5.0]: https://github.com/kreier/prm/releases/tag/v0.5.0
 [0.4.0]: https://github.com/kreier/prm/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kreier/prm/releases/tag/v0.3.0
 [0.2.0]: https://github.com/kreier/prm/releases/tag/v0.2.0
