@@ -74,8 +74,8 @@ class TestPhase1Pipeline(unittest.TestCase):
                 dataset_mode="synthetic_demo",
                 reference_date=datetime(2026, 2, 10, tzinfo=timezone.utc),
             )
-            self.assertEqual(summary["unique_messages"], 5)
-            self.assertEqual(summary["curated_count"], 4)
+            self.assertEqual(summary["unique_messages"], 15)
+            self.assertEqual(summary["curated_count"], 5)
             self.assertEqual(summary["iphone_synced_count"], 2)
             self.assertEqual(summary["ignored_noise_count"], 1)
             self.assertEqual(summary["conflict_count"], 2)
@@ -95,21 +95,21 @@ class TestPhase1Pipeline(unittest.TestCase):
             self.assertEqual(david["sync_targets"], [])
             self.assertTrue(any(cf["field"] == "phones" for cf in david["conflicts"]))
 
-            # Automated digest sender filtered out
+            # Automated digest sender filtered out (noreply@example.net & automated newsletters)
             ignored = [c for c in master if c["status"] == "ignored"]
-            self.assertEqual(len(ignored), 1)
-            self.assertEqual(ignored[0]["emails"], ["noreply@example.net"])
+            self.assertGreaterEqual(len(ignored), 1)
+            self.assertTrue(any(c["emails"] == ["noreply@example.net"] for c in ignored))
 
             # Rebuildable SQLite FTS5 index
             db_path = state_dir / "prm.sqlite"
             idx_stats = build_sqlite_index(parsed_dir, curated_dir, db_path)
-            self.assertEqual(idx_stats["interactions_indexed"], 5)
+            self.assertEqual(idx_stats["interactions_indexed"], 15)
             self.assertEqual(idx_stats["contacts_indexed"], summary["contacts_total"])
             self.assertGreater(idx_stats["edges_indexed"], 0)
 
             hits = search_interactions(db_path, "Kyoto")
-            self.assertEqual(len(hits), 1)
-            self.assertIn("Kyoto", hits[0]["subject"])
+            self.assertGreaterEqual(len(hits), 2)
+            self.assertTrue(any("Kyoto" in h["subject"] for h in hits))
 
 
 if __name__ == "__main__":

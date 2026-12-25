@@ -1,0 +1,91 @@
+From david@example.com Tue Dec 09 08:50:00 2025
+From: David Park <david@example.com>
+To: Alice Work <alice-work@example.org>, Ben Chen <ben@example.org>
+Subject: Architecture draft: idempotent mbox dedup
+Date: Tue, 09 Dec 2025 08:50:00 +0000
+Message-ID: <msg-arch-2025-01@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="demo-work-01"
+
+--demo-work-01
+Content-Type: text/plain; charset="utf-8"
+
+Hi Alice and Ben,
+
+Attached the schema diff showing Message-ID deduplication with SHA-256 fallback keys.
+I tested re-importing overlapping mbox backups without touching data/raw/ and got
+zero duplicate records across three passes.
+
+Let me know if you want to review the provenance array shape on Friday.
+
+Cheers,
+David
+--demo-work-01
+Content-Type: text/plain; name="schema-diff.txt"
+Content-Disposition: attachment; filename="schema-diff.txt"
+
++ sources: [{ file, account, ingested_at }]
+--demo-work-01--
+
+From ben@example.org Thu Jan 15 17:42:00 2026
+From: Ben Chen <ben@example.org>
+To: Alice Work <alice-work@example.org>, David Park <david@example.com>
+Cc: Omar Haddad <omar@example.org>
+Subject: Design review thread: graph controls
+Date: Thu, 15 Jan 2026 17:42:00 +0000
+Message-ID: <msg-design-007@example.org>
+
+Hi everyone,
+
+Updated the wireframe contrast tokens for the Relationship Graph sidebar:
+- Node summary stays open above the source radio buttons
+- Linked email pills show per-address counts directly
+- Dark-mode contrast ratios verified on secondary labels
+
+Copying Omar for visibility on the accessibility checklist.
+
+Cheers,
+Ben
+
+From felix@example.net Tue Jan 27 11:20:00 2026
+From: Felix Meyer <felix@example.net>
+To: Alice Work <alice-work@example.org>
+Subject: Alpine Workshop panel invitation
+Date: Tue, 27 Jan 2026 11:20:00 +0000
+Message-ID: <msg-alpine-008@example.net>
+
+Hello Alice,
+
+We are finalizing the spring schedule for Alpine Workshop in Zurich.
+Would you be open to a 20-minute lightning talk on local-first contact curation
+and selective iPhone sync?
+
+Happy to share the draft outline if the dates fit your calendar.
+
+Best regards,
+Felix
+
+From alice-work@example.org Wed Jan 28 14:05:00 2026
+From: Alice Work <alice-work@example.org>
+To: Felix Meyer <felix@example.net>, Ben Chen <ben@example.org>
+Subject: Re: Alpine Workshop panel invitation
+Date: Wed, 28 Jan 2026 14:05:00 +0000
+Message-ID: <msg-alpine-009@example.org>
+
+Hi Felix,
+
+Yes, count me in! Copying Ben since he collaborated on the design review
+and graph architecture slides we can reference during the session.
+
+Best,
+Alice
+
+From david@example.com Wed Feb 04 10:05:00 2026
+From: David Park <david@example.com>
+To: Alice Work <alice-work@example.org>
+Subject: Travel SIM reminder for Q1
+Date: Wed, 04 Feb 2026 10:05:00 +0000
+Message-ID: <msg-sim-010@example.com>
+
+Quick note: my primary number remains +1-555-0142, and the travel SIM
++1-555-0199 stays active until the end of the quarter.

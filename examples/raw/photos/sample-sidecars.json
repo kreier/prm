@@ -27,5 +27,53 @@
       { "id": "immich-ben", "name": "Ben Chen", "confidence": 0.95 },
       { "id": "immich-clara", "name": "Clara Sato", "confidence": 0.91 }
     ]
+  },
+  {
+    "photo_id": "ph-saigon-003",
+    "captured_at": "2026-01-31T02:45:00Z",
+    "location": {
+      "label": "Ho Chi Minh City, VN",
+      "lat": 10.77689,
+      "lon": 106.70098,
+      "geohash": "w3gv4"
+    },
+    "person_clusters": [
+      { "cluster_id": "cl-alice", "name": "Alice Rivera", "confidence": 0.98 },
+      { "cluster_id": "cl-clara", "name": "Clara Sato", "confidence": 0.94 },
+      { "cluster_id": "cl-hana", "name": "Tran Ngoc Hana", "confidence": 0.91 },
+      { "cluster_id": "cl-david", "name": "David Park", "confidence": 0.88 }
+    ],
+    "event_group": "saigon-coffee-2026"
+  },
+  {
+    "photo_id": "ph-zurich-004",
+    "captured_at": "2026-01-29T16:10:00Z",
+    "location": {
+      "label": "Zurich, CH",
+      "lat": 47.37689,
+      "lon": 8.54169,
+      "geohash": "u0qjd"
+    },
+    "person_clusters": [
+      { "cluster_id": "cl-alice", "name": "Alice Rivera", "confidence": 0.97 },
+      { "cluster_id": "cl-felix", "name": "Felix Meyer", "confidence": 0.93 },
+      { "cluster_id": "cl-ben", "name": "Ben Chen", "confidence": 0.90 }
+    ],
+    "event_group": "alpine-workshop-2026"
+  },
+  {
+    "photo_id": "ph-kyoto-005",
+    "captured_at": "2026-02-02T11:30:00Z",
+    "location": {
+      "label": "Kyoto, JP",
+      "lat": 35.01164,
+      "lon": 135.76815,
+      "geohash": "xn0x6"
+    },
+    "person_clusters": [
+      { "cluster_id": "cl-alice", "name": "Alice Rivera", "confidence": 0.97 },
+      { "cluster_id": "cl-clara", "name": "Clara Sato", "confidence": 0.95 }
+    ],
+    "event_group": "kyoto-trip-2026"
   }
 ]

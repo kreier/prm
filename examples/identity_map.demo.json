@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "description": "Synthetic demo identity map processed by scripts/build_demo.py to generate the GitHub Pages dataset from examples/raw/.",
+  "people": [
+    {
+      "id": "person-alice",
+      "display_name": "Alice Rivera",
+      "given_name": "Alice",
+      "middle_name": "Marie",
+      "family_name": "Rivera",
+      "nickname": "Ali",
+      "name_order": "given_family",
+      "photo_tag": "Alice Rivera",
+      "is_self": true,
+      "emails": [
+        "alice@example.com",
+        "alice-work@example.org",
+        "ali-travel@example.net"
+      ],
+      "phones": ["+1-555-0101"],
+      "aliases": ["Rivera", "A. Rivera", "ali-travel"],
+      "sync_targets": []
+    },
+    {
+      "id": "person-hana",
+      "display_name": "Tran Ngoc Hana",
+      "given_name": "Hana",
+      "middle_name": "Ngoc",
+      "family_name": "Tran",
+      "nickname": "Hana",
+      "name_order": "family_given",
+      "photo_tag": "Tran Ngoc Hana",
+      "is_self": false,
+      "emails": ["hana@example.com"],
+      "phones": ["+1-555-0177"],
+      "aliases": ["Hana Tran", "Tran Hana"],
+      "sync_targets": []
+    }
+  ]
+}

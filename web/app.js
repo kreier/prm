@@ -1,5 +1,7 @@
 const state = {
   dataset: null,
+  demoDatasetBytes: 0,
+  demoDirtyCount: 0,
   writable: false,
   mode: "synthetic_demo",
   filter: "all",
@@ -98,9 +100,13 @@ async function loadDataset() {
 
   for (const url of candidates) {
     try {
-      const data = await fetchJson(url);
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) continue;
+      const rawText = await res.text();
+      const data = JSON.parse(rawText);
       const effectiveMode = metaMode === "local_private" ? "local_private" : (data.dataset_mode || "synthetic_demo");
       state.mode = effectiveMode;
+      state.demoDatasetBytes = effectiveMode === "local_private" ? 0 : new TextEncoder().encode(rawText).length;
       if (effectiveMode === "local_private") {
         banner.textContent = "Local Private Data (127.0.0.1 only)";
         banner.className = "mode-banner local";
@@ -227,6 +233,34 @@ function matchesFilter(contact) {
   }
 }
 
+function updateDemoUnsavedPill() {
+  const btn = document.getElementById("demo-unsaved-btn");
+  if (!btn) return;
+  if (state.writable || state.mode === "local_private" || state.demoDirtyCount <= 0) {
+    btn.hidden = true;
+    return;
+  }
+  btn.textContent = `Unsaved changes (${state.demoDirtyCount})`;
+  btn.hidden = false;
+}
+
+function openDemoChangesModal() {
+  const modal = document.getElementById("demo-changes-modal");
+  const subtitle = document.getElementById("demo-changes-subtitle");
+  if (!modal) return;
+  if (subtitle) {
+    subtitle.textContent = `${state.demoDirtyCount} browser-only preview edit${state.demoDirtyCount === 1 ? "" : "s"} made — no Python backend is running to persist them.`;
+  }
+  modal.hidden = false;
+  document.body.classList.add("modal-open");
+}
+
+function closeDemoChangesModal() {
+  const modal = document.getElementById("demo-changes-modal");
+  if (modal) modal.hidden = true;
+  document.body.classList.remove("modal-open");
+}
+
 async function persistCurationChange(contact, newStatus, newIphoneOptIn) {
   const otherTargets = (contact.sync_targets || []).filter((t) => t !== "iphone");
   const nextTargets = newStatus === "curated" && newIphoneOptIn ? [...otherTargets, "iphone"] : otherTargets;
@@ -253,7 +287,9 @@ async function persistCurationChange(contact, newStatus, newIphoneOptIn) {
   } else {
     state.statusOverrides.set(contact.id, newStatus);
     state.iphoneOverrides.set(contact.id, newStatus === "curated" && newIphoneOptIn);
-    showToast(`Browser-only preview updated for ${contact.display_name} (demo mode).`);
+    state.demoDirtyCount += 1;
+    updateDemoUnsavedPill();
+    showToast(`Browser-only preview updated for ${contact.display_name} (resets on reload).`);
   }
 
   renderOverview();
@@ -663,8 +699,14 @@ async function openSharedInteractionsModal(contactAId, contactBId) {
   document.body.classList.add("modal-open");
 
   if (state.mode !== "local_private") {
-    subtitle.textContent = "Synthetic demo mode — raw interaction details are available locally with --local.";
-    body.innerHTML = `<div class="item-box muted" style="margin:0;">Run <code>python3 scripts/serve_local.py --local --reload</code> to inspect exact emails, messages, and photo events linking these two people.</div>`;
+    const items = (state.dataset.demo_interactions || []).filter((item) => {
+      const pids = item.participant_ids || [];
+      return pids.includes(contactAId) && pids.includes(contactBId);
+    });
+    subtitle.textContent = `Synthetic demo preview — ${items.length} invented interaction${items.length === 1 ? "" : "s"} (${state.interactionFullMode ? "full content" : "short preview"}).`;
+    body.innerHTML = items.length
+      ? renderInteractionCards(items)
+      : `<div class="item-box muted" style="margin:0;">No invented demo interactions recorded between these two contacts. Run <code>python3 scripts/serve_local.py --local --reload</code> to inspect local data.</div>`;
     return;
   }
 
@@ -703,8 +745,16 @@ async function openEmailInteractionsModal(emailAddr) {
   document.body.classList.add("modal-open");
 
   if (state.mode !== "local_private") {
-    subtitle.textContent = "Synthetic demo mode — raw email details are available locally with --local.";
-    body.innerHTML = `<div class="item-box muted" style="margin:0;">Run <code>python3 scripts/serve_local.py --local --reload</code> to inspect emails for this address.</div>`;
+    const needle = String(emailAddr || "").trim().toLowerCase();
+    const items = (state.dataset.demo_interactions || []).filter((item) => {
+      const from = String(item.from || "").trim().toLowerCase();
+      const tos = (item.to || []).map((t) => String(t).trim().toLowerCase());
+      return from === needle || tos.includes(needle);
+    });
+    subtitle.textContent = `Synthetic demo preview — ${items.length} invented message${items.length === 1 ? "" : "s"} involving ${emailAddr} (${state.interactionFullMode ? "full content" : "short preview"}).`;
+    body.innerHTML = items.length
+      ? renderInteractionCards(items)
+      : `<div class="item-box muted" style="margin:0;">No invented demo messages reference this address. Run <code>python3 scripts/serve_local.py --local --reload</code> to inspect local archives.</div>`;
     return;
   }
 
@@ -1180,13 +1230,27 @@ async function saveContactEditor() {
       return;
     }
   } else {
-    Object.assign(contact, updatePayload);
-    state.statusOverrides.set(contact.id, nextStatus);
-    showToast(
-      currentStatus !== nextStatus
-        ? `Preview updated: ${contact.display_name} promoted to curated (demo mode).`
-        : `Browser-only preview updated for ${contact.display_name} (demo mode).`
+    const editableFields = ["display_name", "given_name", "middle_name", "family_name", "nickname", "photo_tag"];
+    const resolvedFields = editableFields.filter((f) => String(updatePayload[f] || "").trim());
+    const remainingConflicts = (contact.conflicts || []).filter(
+      (cf) => !resolvedFields.includes(cf.field)
     );
+    const clearedCount = (contact.conflicts || []).length - remainingConflicts.length;
+    Object.assign(contact, updatePayload, { conflicts: remainingConflicts });
+    state.statusOverrides.set(contact.id, nextStatus);
+    state.demoDirtyCount += 1;
+    updateDemoUnsavedPill();
+    if (clearedCount > 0) {
+      showToast(
+        `Browser preview: saved ${contact.display_name} and resolved ${clearedCount} conflict${clearedCount === 1 ? "" : "s"} (resets on reload).`
+      );
+    } else {
+      showToast(
+        currentStatus !== nextStatus
+          ? `Preview updated: ${contact.display_name} promoted to curated (resets on reload).`
+          : `Browser-only preview updated for ${contact.display_name} (resets on reload).`
+      );
+    }
   }
 
   closeContactEditor();
@@ -1301,6 +1365,11 @@ async function handleExportJson(kind, accountOverride = "") {
   }
 
   // Safe synthetic demo fallback for GitHub Pages / read-only preview
+  const demoMessages = (state.dataset.demo_interactions || []).filter((item) => {
+    if (item.channel !== "email") return false;
+    if (!account) return true;
+    return (item.accounts || []).includes(account);
+  });
   const payload =
     kind === "contacts"
       ? {
@@ -1316,12 +1385,12 @@ async function handleExportJson(kind, accountOverride = "") {
           exported_at: new Date().toISOString(),
           scope: account ? "account" : "all",
           account: account || null,
-          count: 0,
-          notice: "Synthetic demo mode does not store raw email messages; use --local to export real emails.",
-          messages: [],
+          count: demoMessages.length,
+          notice: "Synthetic demo preview containing invented sample email messages only.",
+          messages: demoMessages,
         };
   triggerJsonDownload(payload, `prm-demo-${kind}-${slug}.json`);
-  showImportToast(`Downloaded demo ${kind} JSON preview.`);
+  showImportToast(`Downloaded demo ${kind} JSON preview (${payload.count} record${payload.count === 1 ? "" : "s"}).`);
 }
 
 function buildBarList(entries, formatLabel) {
@@ -1344,20 +1413,102 @@ function buildBarList(entries, formatLabel) {
 
 function buildClientStats() {
   const contacts = state.dataset.contacts || [];
+  const demoItems = state.dataset.demo_interactions || [];
   const channels = {};
   const emails = new Set();
   const phones = new Set();
+  const breakdownMap = new Map();
+  const domainCounts = new Map();
+  const yearCounts = new Map();
+  const accountExportCounts = {};
   let totalAliases = 0;
+  let withAttachments = 0;
 
   for (const c of contacts) {
     for (const s of c.sources || []) channels[s] = (channels[s] || 0) + 1;
-    for (const e of c.emails || []) emails.add(String(e).toLowerCase());
+    for (const e of c.emails || []) {
+      const addr = String(e).toLowerCase();
+      emails.add(addr);
+      const atIdx = addr.lastIndexOf("@");
+      if (atIdx !== -1) {
+        const domain = addr.slice(atIdx + 1);
+        const cnt = Number((c.email_counts || {})[e] || (c.email_counts || {})[addr] || 1);
+        domainCounts.set(domain, (domainCounts.get(domain) || 0) + cnt);
+      }
+    }
     for (const p of c.phones || []) phones.add(String(p));
+    for (const sd of c.source_details || []) {
+      const cat = sd.category || "other";
+      const orig = sd.origin || "unknown";
+      if (!breakdownMap.has(cat)) breakdownMap.set(cat, new Map());
+      const catMap = breakdownMap.get(cat);
+      const entry = catMap.get(orig) || { origin: orig, contacts: 0, interactions: 0 };
+      entry.contacts += 1;
+      entry.interactions += Number(sd.count || 0);
+      catMap.set(orig, entry);
+      if (cat === "email") {
+        const acct = accountExportCounts[orig] || { emails: 0, contacts: 0 };
+        acct.contacts += 1;
+        accountExportCounts[orig] = acct;
+      }
+    }
     totalAliases += (c.aliases || []).length;
   }
 
+  for (const item of demoItems) {
+    if (Number(item.attachment_count || 0) > 0) withAttachments += 1;
+    const yr = String(item.timestamp || "").slice(0, 4);
+    if (/^\d{4}$/.test(yr)) {
+      yearCounts.set(yr, (yearCounts.get(yr) || 0) + 1);
+    }
+  }
+
+  for (const run of state.dataset.ingestion_runs || []) {
+    const acct = (run.account || "").trim();
+    if (!acct) continue;
+    const entry = accountExportCounts[acct] || { emails: 0, contacts: 0 };
+    entry.emails += Number(run.new_unique_added || 0);
+    accountExportCounts[acct] = entry;
+  }
+
+  const sourceBreakdown = {};
+  for (const [cat, catMap] of breakdownMap.entries()) {
+    sourceBreakdown[cat] = Array.from(catMap.values()).sort(
+      (a, b) => b.interactions - a.interactions || a.origin.localeCompare(b.origin)
+    );
+  }
+
+  const byYear = {};
+  for (const [yr, cnt] of Array.from(yearCounts.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+    byYear[yr] = cnt;
+  }
+
+  const topDomains = Array.from(domainCounts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 8)
+    .map(([domain, count]) => ({ domain, count }));
+
+  const demoStats = state.dataset.demo_stats || null;
+  const emailStats = demoStats?.emails || {
+    unique_messages: state.dataset.summary?.unique_messages || 0,
+    with_attachments: withAttachments,
+    total_attachments: demoItems.reduce((sum, i) => sum + Number(i.attachment_count || 0), 0),
+    by_year: byYear,
+    by_account: {},
+    top_domains: topDomains,
+  };
+  const storageStats = demoStats?.storage || {
+    available: false,
+    folders: {},
+    email_archives: [],
+    total_bytes: state.demoDatasetBytes || 0,
+  };
+
   return {
     mode: state.mode,
+    account_export_counts: demoStats?.account_export_counts || accountExportCounts,
+    identity_map_people_count: demoStats?.identity_map_people_count,
+    source_breakdown: demoStats?.source_breakdown || sourceBreakdown,
     contacts: {
       total: contacts.length,
       curated: contacts.filter((c) => getContactStatus(c) === "curated").length,
@@ -1377,16 +1528,9 @@ function buildClientStats() {
       unique_phone_numbers: phones.size,
       total_aliases: totalAliases,
     },
-    channels,
-    emails: {
-      unique_messages: state.dataset.summary?.unique_messages || 0,
-      with_attachments: 0,
-      total_attachments: 0,
-      by_year: {},
-      by_account: {},
-      top_domains: [],
-    },
-    storage: { available: false, folders: {}, email_archives: [], total_bytes: 0 },
+    channels: demoStats?.channels || channels,
+    emails: emailStats,
+    storage: storageStats,
     top_contacts: [...contacts]
       .filter((c) => getContactStatus(c) !== "ignored")
       .sort((a, b) => (b.interaction_count || 0) - (a.interaction_count || 0))
@@ -1424,7 +1568,14 @@ async function renderStats() {
     { label: "Unique Phone Numbers", value: cs.unique_phone_numbers },
     { label: "Aliases Mapped", value: cs.total_aliases },
     { label: "With Attachments", value: em.with_attachments || 0 },
-    { label: "Workspace Size", value: st.available ? formatBytes(st.total_bytes) : "Demo" },
+    {
+      label: st.available
+        ? state.mode === "local_private"
+          ? "Workspace Size"
+          : "Demo Pipeline Size"
+        : "Loaded Demo JSON",
+      value: st.available ? formatBytes(st.total_bytes) : st.total_bytes ? formatBytes(st.total_bytes) : "Demo",
+    },
   ];
 
   document.getElementById("stats-kpi-grid").innerHTML = kpis
@@ -1482,7 +1633,12 @@ async function renderStats() {
   const domainEntries = (em.top_domains || []).map((d) => [d.domain, d.count]);
 
   if (yearEntries.length || domainEntries.length) {
-    yearNote.textContent = "Computed locally from parsed email archives (never published to GitHub Pages).";
+    yearNote.textContent =
+      state.mode === "local_private"
+        ? "Computed locally from parsed email archives (never published to GitHub Pages)."
+        : state.dataset.demo_stats
+          ? "Computed by Python pipeline from synthetic examples/raw/ archives."
+          : "Sample timeline from invented demo interactions and domain counts from demo contacts.";
     yearsEl.innerHTML =
       (yearEntries.length ? `<strong>By Year</strong>` + buildBarList(yearEntries) : "") +
       (domainEntries.length ? `<strong style="margin-top:0.5rem;display:block;">Top Domains</strong>` + buildBarList(domainEntries) : "");
@@ -1494,7 +1650,10 @@ async function renderStats() {
   const storageEl = document.getElementById("stats-storage");
   const storageNote = document.getElementById("stats-storage-note");
   if (st.available) {
-    storageNote.textContent = `Total local data footprint: ${formatBytes(st.total_bytes)} across gitignored directories.`;
+    storageNote.textContent =
+      state.mode === "local_private"
+        ? `Total local data footprint: ${formatBytes(st.total_bytes)} across gitignored directories.`
+        : `Synthetic demo pipeline footprint: ${formatBytes(st.total_bytes)} (built from examples/raw/ by scripts/build_demo.py).`;
     const folderRows = Object.entries(st.folders || {}).map(([k, v]) => [k, v]);
     const archiveHtml = (st.email_archives || [])
       .map(
@@ -1509,8 +1668,15 @@ async function renderStats() {
       buildBarList(folderRows, (v) => formatBytes(v)) +
       (archiveHtml ? `<strong style="margin-top:0.5rem;display:block;">Email Archive Files</strong>${archiveHtml}` : "");
   } else {
-    storageNote.textContent = "Local folder and archive sizes are available in local private mode (--local).";
-    storageEl.innerHTML = `<div class="item-box muted" style="margin:0;">Demo dataset runs in-memory without local raw archives.</div>`;
+    const demoBytes = st.total_bytes || 0;
+    const demoItems = (state.dataset.demo_interactions || []).length;
+    storageNote.textContent =
+      "No local disk or raw .mbox footprint in browser-only demo mode — showing fetched demo-dataset.json payload size.";
+    storageEl.innerHTML =
+      (demoBytes
+        ? buildBarList([["demo-dataset.json (fetched)", demoBytes]], (v) => formatBytes(v))
+        : "") +
+      `<div class="item-box muted" style="margin:0;">Includes ${demoItems} invented sample interaction${demoItems === 1 ? "" : "s"} for modal previews. Run <code>python3 scripts/serve_local.py --local --reload</code> to measure actual local <code>data/</code> folder and <code>.mbox</code> archive sizes.</div>`;
   }
 
   document.getElementById("stats-top-contacts").innerHTML = buildBarList(
@@ -1525,6 +1691,8 @@ async function refreshAllViews() {
   state.dataset = await loadDataset();
   state.statusOverrides.clear();
   state.iphoneOverrides.clear();
+  state.demoDirtyCount = 0;
+  updateDemoUnsavedPill();
   document.getElementById("dataset-notice").textContent = state.dataset.notice || "";
   renderOverview();
   renderContacts();
@@ -1820,6 +1988,31 @@ async function handleResetDatabase() {
     state.graphSort = event.target.value;
     renderGraphDetail();
   });
+  document.getElementById("demo-unsaved-btn")?.addEventListener("click", openDemoChangesModal);
+  document.getElementById("demo-changes-close-btn")?.addEventListener("click", closeDemoChangesModal);
+  document.getElementById("demo-changes-cancel-btn")?.addEventListener("click", closeDemoChangesModal);
+  document.getElementById("demo-changes-download-btn")?.addEventListener("click", () => {
+    const exported = {
+      ...state.dataset,
+      contacts: state.dataset.contacts.map((c) => ({
+        ...c,
+        status: getContactStatus(c),
+        sync_targets: isIphoneSynced(c)
+          ? Array.from(new Set([...(c.sync_targets || []), "iphone"]))
+          : (c.sync_targets || []).filter((t) => t !== "iphone"),
+      })),
+    };
+    triggerJsonDownload(exported, "prm-demo-modified-dataset.json");
+    showToast("Downloaded modified demo dataset JSON.");
+  });
+  document.getElementById("demo-changes-reset-btn")?.addEventListener("click", async () => {
+    closeDemoChangesModal();
+    await refreshAllViews();
+    showToast("Reset synthetic demo to clean pipeline state.");
+  });
+  document.getElementById("demo-changes-modal")?.addEventListener("click", (event) => {
+    if (event.target.id === "demo-changes-modal") closeDemoChangesModal();
+  });
   document.getElementById("shared-close-btn")?.addEventListener("click", closeSharedInteractionsModal);
   document.getElementById("shared-done-btn")?.addEventListener("click", closeSharedInteractionsModal);
   document.getElementById("shared-interactions-modal")?.addEventListener("click", (event) => {
@@ -1829,6 +2022,7 @@ async function handleResetDatabase() {
     if (event.key === "Escape") {
       if (state.editingContactId) closeContactEditor();
       closeSharedInteractionsModal();
+      closeDemoChangesModal();
     }
   });
 }

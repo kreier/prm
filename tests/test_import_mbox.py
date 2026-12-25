@@ -24,27 +24,30 @@ class TestImportMbox(unittest.TestCase):
             manifest_path = Path(tmp) / "manifest.json"
 
             stats1 = ingest_mbox_directory(examples_dir, out_dir, manifest_path)
-            self.assertEqual(stats1["files_processed"], 2)
-            self.assertEqual(stats1["total_unique_records"], 5)
-            self.assertEqual(stats1["duplicates_merged"], 2)
+            self.assertEqual(stats1["files_processed"], 4)
+            self.assertEqual(stats1["total_unique_records"], 15)
+            self.assertEqual(stats1["duplicates_merged"], 3)
 
             # Re-running with identical archives must be a no-op (idempotent)
             stats2 = ingest_mbox_directory(examples_dir, out_dir, manifest_path)
             self.assertEqual(stats2["files_processed"], 0)
-            self.assertEqual(stats2["files_skipped"], 2)
-            self.assertEqual(stats2["total_unique_records"], 5)
+            self.assertEqual(stats2["files_skipped"], 4)
+            self.assertEqual(stats2["total_unique_records"], 15)
 
             records = [
                 json.loads(line)
                 for line in (out_dir / "messages.jsonl").read_text(encoding="utf-8").splitlines()
                 if line.strip()
             ]
-            self.assertEqual(len(records), 5)
+            self.assertEqual(len(records), 15)
 
             by_msgid = {r["message_id"]: r for r in records if r["message_id"]}
             self.assertIn("msg-001@example.com", by_msgid)
             sources = [s["file"] for s in by_msgid["msg-001@example.com"]["sources"]]
-            self.assertEqual(sorted(sources), ["sample-archive-1.mbox", "sample-archive-2.mbox"])
+            self.assertEqual(
+                sorted(sources),
+                ["personal-archive/INBOX", "sample-archive-1.mbox", "sample-archive-2.mbox"],
+            )
 
             # Message without Message-ID must still be ingested via fallback fingerprint
             no_msgid = [r for r in records if r["message_id"] is None]

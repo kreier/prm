@@ -35,13 +35,13 @@ class TestPhase3Media(unittest.TestCase):
             manifest = base / "state" / "wa-manifest.json"
             stats = ingest_platform("whatsapp", raw_dir, out_file, manifest)
             self.assertEqual(stats["files_processed"], 1)
-            # System encryption banner excluded -> 3 human messages
-            self.assertEqual(stats["total_unique_records"], 3)
+            # System encryption banner excluded -> 6 human messages
+            self.assertEqual(stats["total_unique_records"], 6)
 
             # Re-run is idempotent
             stats2 = ingest_platform("whatsapp", raw_dir, out_file, manifest)
             self.assertEqual(stats2["files_skipped"], 1)
-            self.assertEqual(stats2["total_unique_records"], 3)
+            self.assertEqual(stats2["total_unique_records"], 6)
 
             rows = [json.loads(line) for line in out_file.read_text(encoding="utf-8").splitlines() if line.strip()]
             media_rows = [r for r in rows if r["attachment_count"] > 0]
@@ -80,7 +80,7 @@ class TestPhase3Media(unittest.TestCase):
                 parsed_dir / "photos",
                 state_dir / "photos-manifest.json",
             )
-            self.assertEqual(p_stats["total_unique_records"], 2)
+            self.assertEqual(p_stats["total_unique_records"], 5)
 
             # Verify GPS coordinates were coarsened to 2 decimals (~1 km)
             photo_rows = [
@@ -121,10 +121,10 @@ class TestPhase3Media(unittest.TestCase):
                 dataset_mode="synthetic_demo",
                 reference_date=datetime(2026, 2, 15, tzinfo=timezone.utc),
             )
-            # 5 emails + 3 whatsapp + 2 viber + 2 zalo = 12 unique interactions
-            self.assertEqual(summary["unique_messages"], 12)
-            self.assertEqual(summary["photo_events"], 2)
-            self.assertEqual(summary["backups_ingested"], 8)
+            # 15 emails + 6 whatsapp + 4 viber + 5 zalo = 30 unique interactions
+            self.assertEqual(summary["unique_messages"], 30)
+            self.assertEqual(summary["photo_events"], 5)
+            self.assertEqual(summary["backups_ingested"], 10)
 
             dataset = json.loads((curated_dir / "dataset.json").read_text(encoding="utf-8"))
             by_name = {c["display_name"]: c for c in dataset["contacts"]}
@@ -151,8 +151,8 @@ class TestPhase3Media(unittest.TestCase):
             # SQLite FTS5 indexes messaging + email + photo_events
             db_path = state_dir / "prm.sqlite"
             idx = build_sqlite_index(parsed_dir, curated_dir, db_path)
-            self.assertEqual(idx["interactions_indexed"], 12)
-            self.assertEqual(idx["photo_events_indexed"], 2)
+            self.assertEqual(idx["interactions_indexed"], 30)
+            self.assertEqual(idx["photo_events_indexed"], 5)
 
             hits = search_interactions(db_path, "diagram")
             self.assertEqual(len(hits), 1)

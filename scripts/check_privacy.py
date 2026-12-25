@@ -49,9 +49,9 @@ TEXT_SCAN_DIRS = ("examples/", "tests/", "docs/", "rules/", "web/", "scripts/")
 
 
 def list_git_files(staged_only: bool) -> list[str]:
-    cmd = ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"]
+    cmd = ["git", "-c", "core.quotepath=false", "diff", "--cached", "--name-only", "--diff-filter=ACMR"]
     if not staged_only:
-        cmd = ["git", "ls-files"]
+        cmd = ["git", "-c", "core.quotepath=false", "ls-files"]
     result = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if result.returncode != 0:
         return []

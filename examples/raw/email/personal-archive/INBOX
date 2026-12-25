@@ -1,0 +1,95 @@
+From alice@example.com Mon Jan 05 09:15:00 2026
+From: Alice Rivera <alice@example.com>
+To: Ben Chen <ben@example.org>
+Subject: Coffee in Lisbon next week?
+Date: Mon, 05 Jan 2026 09:15:00 +0000
+Message-ID: <msg-001@example.com>
+
+Hi Ben, let us catch up near Baixa on Tuesday morning if you are in town.
+
+From elena@example.org Thu Nov 20 15:30:00 2025
+From: Elena Novak <elena@example.org>
+To: Alice Rivera <alice@example.com>
+Subject: Editing introductions for winter essay
+Date: Thu, 20 Nov 2025 15:30:00 +0000
+Message-ID: <msg-2025-elena-01@example.org>
+
+Dear Alice,
+
+Loved the structure of your opening notes for the local-first guide.
+I suggested two tighter transitions for section 2 so readers immediately
+understand why private overrides live outside git.
+
+Let us catch up again once your autumn travel slows down.
+
+Warmly,
+Elena
+
+From clara@example.net Sun Jan 18 11:04:00 2026
+From: Clara Sato <clara@example.net>
+To: Alice Travel <ali-travel@example.net>
+Subject: Kyoto trip metadata sidecar notes
+Date: Sun, 18 Jan 2026 11:04:00 +0000
+Message-ID: <msg-kyoto-004@example.net>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="demo-bound-01"
+
+--demo-bound-01
+Content-Type: text/plain; charset="utf-8"
+
+Hi Ali,
+
+Here is the sidecar JSON export with coarse Kyoto geohashes and face cluster IDs
+(no raw photos included). One heads-up: my album cluster label still reads
+"C. Sato", so keeping "Clara Sato" as the canonical photo_tag makes exports clean.
+
+Talk soon,
+Clara
+--demo-bound-01
+Content-Type: application/json; name="kyoto-sidecar.json"
+Content-Disposition: attachment; filename="kyoto-sidecar.json"
+
+{"event_group":"kyoto-trip-2026","coarse_geohash":"xn0x6"}
+--demo-bound-01--
+
+From hana@example.com Fri Jan 30 07:45:00 2026
+From: Tran Ngoc Hana <hana@example.com>
+To: Alice Travel <ali-travel@example.net>, Clara Sato <clara@example.net>
+Subject: Saigon morning roastery meetup
+Date: Fri, 30 Jan 2026 07:45:00 +0000
+Message-ID: <msg-saigon-005@example.com>
+
+Hi Ali and Clara,
+
+Looking forward to hosting the morning coffee meetup in District 1.
+I reserved the quiet upstairs table near the balcony for 09:00 so we can
+compare photo metadata workflows and test Zalo export parsing.
+
+See you both soon!
+Hana
+
+From alice@example.com Mon Feb 09 16:12:00 2026
+From: Alice Rivera <alice@example.com>
+To: Ben Chen <ben@example.org>, Clara Sato <clara@example.net>
+Subject: Re: Coffee in Lisbon next week?
+Date: Mon, 09 Feb 2026 16:12:00 +0000
+Message-ID: <msg-lisbon-006@example.com>
+
+Hey Ben and Clara,
+
+Putting together the follow-up notes from our Lisbon coffee walk-through.
+I still need to reconcile Clara's organization label between iPhone vCard
+(Kyoto Collective) and Google Contacts (Pacific Labs).
+
+Best,
+Ali
+
+From noreply@example.net Tue Feb 10 06:00:00 2026
+From: Monthly Digest <noreply@example.net>
+To: Alice Rivera <alice@example.com>
+Subject: Automated community roundup
+Date: Tue, 10 Feb 2026 06:00:00 +0000
+Message-ID: <digest-2026-02@example.net>
+List-Unsubscribe: <mailto:unsubscribe@example.net>
+
+Automated monthly digest that curation rules should automatically filter out.

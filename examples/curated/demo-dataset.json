@@ -1,505 +1,1225 @@
 {
   "dataset_mode": "synthetic_demo",
-  "generated_at": "2026-12-26T00:00:00Z",
-  "notice": "100% synthetic example data using RFC 2606 domains and fictional +1-555-01xx phone numbers.",
+  "generated_at": "2026-02-15T00:00:00Z",
+  "notice": "100% synthetic dataset generated from examples/raw/ by scripts/build_demo.py (RFC 2606 domains & +1-555-01xx phones).",
   "summary": {
     "contacts_total": 9,
-    "curated_count": 5,
+    "curated_count": 6,
     "iphone_synced_count": 2,
-    "candidate_count": 2,
+    "candidate_count": 1,
     "conflict_count": 2,
     "ignored_noise_count": 1,
-    "unique_messages": 148,
-    "photo_events": 19,
-    "backups_ingested": 4
+    "unique_messages": 30,
+    "photo_events": 5,
+    "backups_ingested": 10
   },
   "contacts": [
     {
-      "id": "c-alice",
+      "id": "person-alice",
       "display_name": "Alice Rivera",
       "given_name": "Alice",
       "middle_name": "Marie",
       "family_name": "Rivera",
       "nickname": "Ali",
       "name_order": "given_family",
-      "aliases": ["Rivera", "ali-travel", "A. Rivera"],
+      "aliases": [
+        "Rivera",
+        "A. Rivera",
+        "ali-travel",
+        "Alice-Work",
+        "Alice"
+      ],
       "photo_tag": "Alice Rivera",
       "is_self": true,
       "status": "curated",
-      "emails": ["alice@example.com", "alice-work@example.org", "ali-travel@example.net"],
+      "emails": [
+        "ali-travel@example.net",
+        "alice-work@example.org",
+        "alice@example.com"
+      ],
       "email_counts": {
-        "alice@example.com": 74,
-        "alice-work@example.org": 41,
-        "ali-travel@example.net": 19
+        "ali-travel@example.net": 2,
+        "alice-work@example.org": 5,
+        "alice@example.com": 8
       },
-      "phones": ["+1-555-0101"],
-      "organization": "Northwind Studio",
-      "role": "Owner",
-      "location": "Ho Chi Minh City, VN",
-      "tags": ["self"],
+      "phones": [
+        "+1-555-0101"
+      ],
+      "organization": "",
+      "role": "",
+      "location": "",
+      "tags": [],
       "sync_targets": [],
-      "sources": ["email_mbox", "whatsapp", "zalo", "photos"],
-      "source_details": [
-        { "category": "email", "origin": "personal-archive", "count": 93 },
-        { "category": "email", "origin": "work-archive", "count": 41 },
-        { "category": "messaging", "origin": "whatsapp", "count": 12 },
-        { "category": "photos", "origin": "kyoto-autumn-2026", "count": 2 }
+      "sources": [
+        "email_mbox",
+        "photos",
+        "viber",
+        "whatsapp",
+        "zalo"
       ],
-      "last_interaction": "2026-12-20",
-      "interaction_count": 134,
+      "last_interaction": "2026-02-10",
+      "interaction_count": 29,
       "warmth": "high",
-      "conflicts": []
+      "conflicts": [],
+      "source_details": [
+        {
+          "category": "email",
+          "origin": "personal-archive",
+          "count": 6
+        },
+        {
+          "category": "messaging",
+          "origin": "whatsapp",
+          "count": 6
+        },
+        {
+          "category": "email",
+          "origin": "unlabeled",
+          "count": 5
+        },
+        {
+          "category": "email",
+          "origin": "work-archive",
+          "count": 5
+        },
+        {
+          "category": "messaging",
+          "origin": "zalo",
+          "count": 3
+        },
+        {
+          "category": "messaging",
+          "origin": "viber",
+          "count": 2
+        },
+        {
+          "category": "photos",
+          "origin": "alpine-workshop-2026",
+          "count": 1
+        },
+        {
+          "category": "photos",
+          "origin": "kyoto-trip-2026",
+          "count": 1
+        },
+        {
+          "category": "photos",
+          "origin": "saigon-coffee-2026",
+          "count": 1
+        }
+      ]
     },
     {
-      "id": "c-ben",
-      "display_name": "Ben Chen",
-      "given_name": "Ben",
-      "family_name": "Chen",
-      "name_order": "given_family",
-      "aliases": ["B. Chen"],
-      "photo_tag": "Ben Chen",
-      "status": "curated",
-      "emails": ["ben@example.org", "b.chen@example.com"],
-      "email_counts": {
-        "ben@example.org": 31,
-        "b.chen@example.com": 15
-      },
-      "phones": ["+1-555-0114"],
-      "organization": "Northwind Studio",
-      "role": "Product Architect",
-      "location": "Lisbon, PT",
-      "tags": ["friend", "design", "travel"],
-      "sync_targets": ["iphone"],
-      "sources": ["iphone_vcard", "email_mbox", "whatsapp", "photos"],
-      "source_details": [
-        { "category": "email", "origin": "work-archive", "count": 28 },
-        { "category": "email", "origin": "personal-archive", "count": 18 },
-        { "category": "contacts", "origin": "iphone_vcard", "count": 1 },
-        { "category": "messaging", "origin": "whatsapp", "count": 7 }
-      ],
-      "last_interaction": "2026-12-18",
-      "interaction_count": 46,
-      "warmth": "high",
-      "conflicts": []
-    },
-    {
-      "id": "c-clara",
+      "id": "c-ba3aa0f432",
       "display_name": "Clara Sato",
-      "given_name": "Clara",
-      "family_name": "Sato",
-      "name_order": "given_family",
-      "photo_tag": "Clara Sato",
       "status": "curated",
-      "emails": ["clara@example.net"],
+      "emails": [
+        "clara@example.net"
+      ],
       "email_counts": {
-        "clara@example.net": 39
+        "clara@example.net": 5
       },
-      "phones": ["+1-555-0128"],
-      "organization": "Pacific Labs",
+      "phones": [
+        "+1-555-0128"
+      ],
+      "organization": "Kyoto Collective",
       "role": "Photographer",
       "location": "Kyoto, JP",
-      "tags": ["friend", "photography"],
-      "sync_targets": ["iphone"],
-      "sources": ["iphone_vcard", "email_mbox", "zalo", "photos"],
-      "source_details": [
-        { "category": "email", "origin": "personal-archive", "count": 29 },
-        { "category": "photos", "origin": "kyoto-autumn-2026", "count": 5 },
-        { "category": "messaging", "origin": "zalo", "count": 4 },
-        { "category": "contacts", "origin": "iphone_vcard", "count": 1 }
+      "tags": [
+        "iphone-source"
       ],
-      "last_interaction": "2026-12-12",
-      "interaction_count": 39,
+      "sync_targets": [
+        "iphone"
+      ],
+      "sources": [
+        "email_mbox",
+        "google_csv",
+        "iphone_vcard",
+        "photos",
+        "whatsapp",
+        "zalo"
+      ],
+      "last_interaction": "2026-02-12",
+      "interaction_count": 20,
       "warmth": "high",
       "conflicts": [
         {
           "field": "organization",
-          "message": "iPhone vCard says 'Kyoto Collective', recent email signature says 'Pacific Labs'.",
-          "values": ["Kyoto Collective", "Pacific Labs"]
+          "message": "Conflicting organizations across sources: Pacific Labs, Kyoto Collective.",
+          "values": [
+            "Pacific Labs",
+            "Kyoto Collective"
+          ]
+        }
+      ],
+      "source_details": [
+        {
+          "category": "messaging",
+          "origin": "whatsapp",
+          "count": 6
+        },
+        {
+          "category": "messaging",
+          "origin": "zalo",
+          "count": 5
+        },
+        {
+          "category": "email",
+          "origin": "personal-archive",
+          "count": 3
+        },
+        {
+          "category": "email",
+          "origin": "unlabeled",
+          "count": 2
+        },
+        {
+          "category": "photos",
+          "origin": "kyoto-trip-2026",
+          "count": 2
+        },
+        {
+          "category": "contacts",
+          "origin": "google_csv",
+          "count": 1
+        },
+        {
+          "category": "contacts",
+          "origin": "iphone_vcard",
+          "count": 1
+        },
+        {
+          "category": "photos",
+          "origin": "photo_sidecar",
+          "count": 1
+        },
+        {
+          "category": "photos",
+          "origin": "saigon-coffee-2026",
+          "count": 1
         }
       ]
     },
     {
-      "id": "c-david",
-      "display_name": "David Park",
-      "given_name": "David",
-      "family_name": "Park",
-      "name_order": "given_family",
-      "photo_tag": "David Park",
+      "id": "c-9ea91b76e8",
+      "display_name": "Ben Chen",
       "status": "curated",
-      "emails": ["david@example.com"],
+      "emails": [
+        "b.chen@example.com",
+        "ben@example.org"
+      ],
       "email_counts": {
-        "david@example.com": 28
+        "b.chen@example.com": 0,
+        "ben@example.org": 6
       },
-      "phones": ["+1-555-0142", "+1-555-0199"],
+      "phones": [
+        "+1-555-0114"
+      ],
+      "organization": "Northwind Studio",
+      "role": "Product Architect",
+      "location": "Lisbon, PT",
+      "tags": [
+        "iphone-source"
+      ],
+      "sync_targets": [
+        "iphone"
+      ],
+      "sources": [
+        "email_mbox",
+        "iphone_vcard",
+        "photos",
+        "viber",
+        "whatsapp"
+      ],
+      "last_interaction": "2026-02-09",
+      "interaction_count": 16,
+      "warmth": "high",
+      "conflicts": [],
+      "source_details": [
+        {
+          "category": "messaging",
+          "origin": "whatsapp",
+          "count": 6
+        },
+        {
+          "category": "email",
+          "origin": "work-archive",
+          "count": 3
+        },
+        {
+          "category": "email",
+          "origin": "personal-archive",
+          "count": 2
+        },
+        {
+          "category": "email",
+          "origin": "unlabeled",
+          "count": 2
+        },
+        {
+          "category": "messaging",
+          "origin": "viber",
+          "count": 2
+        },
+        {
+          "category": "contacts",
+          "origin": "iphone_vcard",
+          "count": 1
+        },
+        {
+          "category": "photos",
+          "origin": "alpine-workshop-2026",
+          "count": 1
+        },
+        {
+          "category": "photos",
+          "origin": "photo_sidecar",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "c-d4e3f52c47",
+      "display_name": "David Park",
+      "status": "curated",
+      "emails": [
+        "david@example.com"
+      ],
+      "email_counts": {
+        "david@example.com": 5
+      },
+      "phones": [
+        "+1-555-0142",
+        "+1-555-0199"
+      ],
       "organization": "Harbor Systems",
       "role": "Systems Engineer",
-      "location": "Seoul, KR",
-      "tags": ["colleague", "travel"],
+      "location": "Seoul",
+      "tags": [],
       "sync_targets": [],
-      "sources": ["google_csv", "email_mbox", "viber", "photos"],
-      "source_details": [
-        { "category": "email", "origin": "work-archive", "count": 19 },
-        { "category": "messaging", "origin": "viber", "count": 6 },
-        { "category": "photos", "origin": "kyoto-autumn-2026", "count": 2 },
-        { "category": "contacts", "origin": "google_csv", "count": 1 }
+      "sources": [
+        "email_mbox",
+        "google_csv",
+        "photos",
+        "viber",
+        "zalo"
       ],
-      "last_interaction": "2026-11-04",
-      "interaction_count": 28,
-      "warmth": "medium",
+      "last_interaction": "2026-02-12",
+      "interaction_count": 16,
+      "warmth": "high",
       "conflicts": [
         {
           "field": "phones",
-          "message": "Two active phone numbers detected across Google CSV and recent email.",
-          "values": ["+1-555-0142", "+1-555-0199"]
+          "message": "Multiple phone numbers detected across sources: +1-555-0142, +1-555-0199.",
+          "values": [
+            "+1-555-0142",
+            "+1-555-0199"
+          ]
+        }
+      ],
+      "source_details": [
+        {
+          "category": "messaging",
+          "origin": "zalo",
+          "count": 5
+        },
+        {
+          "category": "messaging",
+          "origin": "viber",
+          "count": 4
+        },
+        {
+          "category": "email",
+          "origin": "work-archive",
+          "count": 3
+        },
+        {
+          "category": "email",
+          "origin": "unlabeled",
+          "count": 2
+        },
+        {
+          "category": "contacts",
+          "origin": "google_csv",
+          "count": 1
+        },
+        {
+          "category": "photos",
+          "origin": "kyoto-trip-2026",
+          "count": 1
+        },
+        {
+          "category": "photos",
+          "origin": "saigon-coffee-2026",
+          "count": 1
         }
       ]
     },
     {
-      "id": "c-elena",
+      "id": "c-1bbf8eb652",
       "display_name": "Elena Novak",
-      "given_name": "Elena",
-      "family_name": "Novak",
-      "name_order": "given_family",
-      "photo_tag": "Elena Novak",
       "status": "curated",
-      "emails": ["elena@example.org"],
+      "emails": [
+        "elena@example.org"
+      ],
       "email_counts": {
-        "elena@example.org": 17
+        "elena@example.org": 1
       },
-      "phones": ["+1-555-0163"],
+      "phones": [
+        "+1-555-0163"
+      ],
       "organization": "Danube Press",
       "role": "Editor",
-      "location": "Vienna, AT",
-      "tags": ["mentor", "writing"],
+      "location": "Vienna",
+      "tags": [],
       "sync_targets": [],
-      "sources": ["google_csv", "email_mbox", "whatsapp"],
-      "source_details": [
-        { "category": "email", "origin": "personal-archive", "count": 13 },
-        { "category": "messaging", "origin": "whatsapp", "count": 3 },
-        { "category": "contacts", "origin": "google_csv", "count": 1 }
+      "sources": [
+        "email_mbox",
+        "google_csv",
+        "whatsapp"
       ],
-      "last_interaction": "2026-08-21",
-      "interaction_count": 17,
-      "warmth": "low",
-      "conflicts": []
-    },
-    {
-      "id": "c-felix",
-      "display_name": "Felix Meyer",
-      "status": "candidate",
-      "emails": ["felix@example.net"],
-      "email_counts": {
-        "felix@example.net": 4
-      },
-      "phones": [],
-      "organization": "Alpine Workshop",
-      "role": "Speaker",
-      "location": "Zurich, CH",
-      "tags": ["conference"],
-      "sync_targets": [],
-      "sources": ["email_mbox"],
-      "source_details": [
-        { "category": "email", "origin": "work-archive", "count": 4 }
-      ],
-      "last_interaction": "2026-12-03",
-      "interaction_count": 4,
+      "last_interaction": "2026-02-09",
+      "interaction_count": 7,
       "warmth": "high",
-      "conflicts": []
+      "conflicts": [],
+      "source_details": [
+        {
+          "category": "messaging",
+          "origin": "whatsapp",
+          "count": 6
+        },
+        {
+          "category": "contacts",
+          "origin": "google_csv",
+          "count": 1
+        },
+        {
+          "category": "email",
+          "origin": "personal-archive",
+          "count": 1
+        }
+      ]
     },
     {
-      "id": "c-hana",
+      "id": "person-hana",
       "display_name": "Tran Ngoc Hana",
       "given_name": "Hana",
       "middle_name": "Ngoc",
       "family_name": "Tran",
       "nickname": "Hana",
       "name_order": "family_given",
-      "aliases": ["Hana Tran", "Tran Hana"],
+      "aliases": [
+        "Hana Tran",
+        "Tran Hana"
+      ],
       "photo_tag": "Tran Ngoc Hana",
-      "status": "candidate",
-      "emails": ["hana@example.com"],
+      "is_self": false,
+      "status": "curated",
+      "emails": [
+        "hana@example.com"
+      ],
       "email_counts": {
-        "hana@example.com": 5
+        "hana@example.com": 1
       },
-      "phones": ["+1-555-0177"],
+      "phones": [
+        "+1-555-0177"
+      ],
       "organization": "Saigon Roasters",
       "role": "Community Host",
-      "location": "Ho Chi Minh City, VN",
-      "tags": ["community"],
+      "location": "Ho Chi Minh City",
+      "tags": [],
       "sync_targets": [],
-      "sources": ["zalo", "photos"],
-      "source_details": [
-        { "category": "messaging", "origin": "zalo", "count": 5 },
-        { "category": "photos", "origin": "saigon-coffee-2026", "count": 4 }
+      "sources": [
+        "email_mbox",
+        "google_csv",
+        "photos",
+        "zalo"
       ],
-      "last_interaction": "2026-11-27",
-      "interaction_count": 9,
-      "warmth": "medium",
-      "conflicts": []
+      "last_interaction": "2026-01-31",
+      "interaction_count": 5,
+      "warmth": "high",
+      "conflicts": [],
+      "source_details": [
+        {
+          "category": "messaging",
+          "origin": "zalo",
+          "count": 3
+        },
+        {
+          "category": "contacts",
+          "origin": "google_csv",
+          "count": 1
+        },
+        {
+          "category": "email",
+          "origin": "personal-archive",
+          "count": 1
+        },
+        {
+          "category": "photos",
+          "origin": "saigon-coffee-2026",
+          "count": 1
+        }
+      ]
     },
     {
-      "id": "c-omar",
-      "display_name": "Omar Haddad",
+      "id": "c-e06303dc0d",
+      "display_name": "Felix",
+      "status": "candidate",
+      "emails": [
+        "felix@example.net"
+      ],
+      "email_counts": {
+        "felix@example.net": 2
+      },
+      "phones": [],
+      "organization": "",
+      "role": "Email participant",
+      "location": "",
+      "tags": [
+        "mbox-only"
+      ],
+      "sync_targets": [],
+      "sources": [
+        "email_mbox"
+      ],
+      "last_interaction": "2026-01-28",
+      "interaction_count": 2,
+      "warmth": "high",
+      "conflicts": [],
+      "source_details": [
+        {
+          "category": "email",
+          "origin": "work-archive",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "c-828e752a32",
+      "display_name": "Omar",
       "status": "discovered",
-      "emails": ["omar@example.org"],
+      "emails": [
+        "omar@example.org"
+      ],
       "email_counts": {
         "omar@example.org": 1
       },
       "phones": [],
-      "organization": "Unknown",
-      "role": "CC participant",
-      "location": "Unknown",
-      "tags": ["mbox-only"],
-      "sync_targets": [],
-      "sources": ["email_mbox"],
-      "source_details": [
-        { "category": "email", "origin": "work-archive", "count": 1 }
+      "organization": "",
+      "role": "Email participant",
+      "location": "",
+      "tags": [
+        "mbox-only"
       ],
-      "last_interaction": "2026-10-14",
+      "sync_targets": [],
+      "sources": [
+        "email_mbox"
+      ],
+      "last_interaction": "2026-01-15",
       "interaction_count": 1,
-      "warmth": "low",
-      "conflicts": []
+      "warmth": "high",
+      "conflicts": [],
+      "source_details": [
+        {
+          "category": "email",
+          "origin": "work-archive",
+          "count": 1
+        }
+      ]
     },
     {
-      "id": "c-digest",
-      "display_name": "Weekly Digest (noreply)",
+      "id": "c-6e436ba8b8",
+      "display_name": "Noreply",
       "status": "ignored",
-      "emails": ["noreply@example.net"],
+      "emails": [
+        "noreply@example.net"
+      ],
       "email_counts": {
-        "noreply@example.net": 12
+        "noreply@example.net": 2
       },
       "phones": [],
-      "organization": "Automated Sender",
+      "organization": "",
       "role": "Filtered by rule",
-      "location": "N/A",
-      "tags": ["auto-filtered"],
-      "sync_targets": [],
-      "sources": ["email_mbox"],
-      "source_details": [
-        { "category": "email", "origin": "personal-archive", "count": 12 }
+      "location": "",
+      "tags": [
+        "auto-filtered"
       ],
-      "last_interaction": "2026-12-20",
-      "interaction_count": 12,
-      "warmth": "low",
-      "conflicts": []
+      "sync_targets": [],
+      "sources": [
+        "email_mbox"
+      ],
+      "last_interaction": "2026-02-10",
+      "interaction_count": 2,
+      "warmth": "high",
+      "conflicts": [],
+      "source_details": []
     }
   ],
   "edges": [
     {
-      "source": "c-alice",
-      "target": "c-ben",
-      "weight": 0.96,
-      "channels": ["email", "whatsapp"],
-      "label": "14 shared interactions",
-      "last_seen": "2026-12-18",
-      "shared_count": 14,
-      "via_group_count": 4,
-      "source_origins": ["email:personal-archive", "email:work-archive", "messaging:whatsapp"],
-      "via_emails": ["alice@example.com", "alice-work@example.org", "ben@example.org"],
-      "topics": ["Coffee in Lisbon", "Design review thread", "Annual retreat"]
+      "source": "c-1bbf8eb652",
+      "target": "c-9ea91b76e8",
+      "weight": 0.38,
+      "channels": [
+        "whatsapp"
+      ],
+      "label": "6 shared interactions",
+      "last_seen": "2026-02-09",
+      "shared_count": 6,
+      "via_group_count": 6,
+      "source_origins": [
+        "messaging:whatsapp"
+      ],
+      "via_emails": [],
+      "topics": []
     },
     {
-      "source": "c-alice",
-      "target": "c-clara",
-      "weight": 0.88,
-      "channels": ["email", "photo", "zalo"],
-      "label": "11 shared interactions",
-      "last_seen": "2026-12-12",
-      "shared_count": 11,
-      "via_group_count": 3,
-      "source_origins": ["email:personal-archive", "photos:kyoto-autumn-2026", "messaging:zalo"],
-      "via_emails": ["alice@example.com", "ali-travel@example.net", "clara@example.net"],
-      "topics": ["Kyoto trip metadata", "Coffee in Lisbon"]
+      "source": "c-1bbf8eb652",
+      "target": "c-ba3aa0f432",
+      "weight": 0.38,
+      "channels": [
+        "whatsapp"
+      ],
+      "label": "6 shared interactions",
+      "last_seen": "2026-02-09",
+      "shared_count": 6,
+      "via_group_count": 6,
+      "source_origins": [
+        "messaging:whatsapp"
+      ],
+      "via_emails": [],
+      "topics": []
     },
     {
-      "source": "c-alice",
-      "target": "c-david",
-      "weight": 0.64,
-      "channels": ["email", "viber"],
-      "label": "8 shared interactions",
-      "last_seen": "2026-11-04",
-      "shared_count": 8,
-      "via_group_count": 2,
-      "source_origins": ["email:work-archive", "messaging:viber"],
-      "via_emails": ["alice-work@example.org", "david@example.com"],
-      "topics": ["Architecture draft", "Quick phone update"]
-    },
-    {
-      "source": "c-alice",
-      "target": "c-elena",
-      "weight": 0.45,
-      "channels": ["email"],
-      "label": "5 shared interactions",
-      "last_seen": "2026-08-21",
-      "shared_count": 5,
-      "via_group_count": 0,
-      "source_origins": ["email:personal-archive"],
-      "via_emails": ["alice@example.com", "elena@example.org"],
-      "topics": ["Editing introductions"]
-    },
-    {
-      "source": "c-alice",
-      "target": "c-felix",
-      "weight": 0.34,
-      "channels": ["email"],
-      "label": "4 shared interactions",
-      "last_seen": "2026-12-03",
-      "shared_count": 4,
-      "via_group_count": 1,
-      "source_origins": ["email:work-archive"],
-      "via_emails": ["alice-work@example.org", "felix@example.net"],
-      "topics": ["Alpine Workshop panel"]
-    },
-    {
-      "source": "c-alice",
-      "target": "c-hana",
-      "weight": 0.42,
-      "channels": ["zalo", "photo"],
-      "label": "5 shared interactions",
-      "last_seen": "2026-11-27",
-      "shared_count": 5,
-      "via_group_count": 2,
-      "source_origins": ["messaging:zalo", "photos:saigon-coffee-2026"],
-      "via_emails": ["ali-travel@example.net", "hana@example.com"],
-      "topics": ["saigon-coffee-2026"]
-    },
-    {
-      "source": "c-ben",
-      "target": "c-clara",
-      "weight": 0.82,
-      "channels": ["email", "photo", "whatsapp"],
-      "label": "9 shared interactions",
-      "last_seen": "2026-12-12",
-      "shared_count": 9,
-      "via_group_count": 3,
-      "source_origins": ["email:personal-archive", "photos:kyoto-autumn-2026", "messaging:whatsapp"],
-      "via_emails": ["ben@example.org", "clara@example.net"],
-      "topics": ["Coffee in Lisbon", "Workshop follow-up"]
-    },
-    {
-      "source": "c-clara",
-      "target": "c-david",
-      "weight": 0.72,
-      "channels": ["email", "photo"],
+      "source": "c-1bbf8eb652",
+      "target": "person-alice",
+      "weight": 0.44,
+      "channels": [
+        "email",
+        "whatsapp"
+      ],
       "label": "7 shared interactions",
-      "last_seen": "2026-11-02",
+      "last_seen": "2026-02-09",
       "shared_count": 7,
-      "via_group_count": 2,
-      "source_origins": ["email:personal-archive", "photos:kyoto-autumn-2026"],
-      "via_emails": ["clara@example.net", "david@example.com"],
-      "topics": ["Kyoto trip metadata"]
+      "via_group_count": 6,
+      "source_origins": [
+        "email:personal-archive",
+        "messaging:whatsapp"
+      ],
+      "via_emails": [
+        "alice@example.com",
+        "elena@example.org"
+      ],
+      "topics": [
+        "Editing introductions for winter essay"
+      ]
     },
     {
-      "source": "c-ben",
-      "target": "c-david",
-      "weight": 0.52,
-      "channels": ["email", "viber"],
-      "label": "6 shared interactions",
-      "last_seen": "2026-10-19",
-      "shared_count": 6,
-      "via_group_count": 2,
-      "source_origins": ["email:work-archive", "messaging:viber"],
-      "via_emails": ["ben@example.org", "david@example.com"],
-      "topics": ["Design review thread", "Architecture draft"]
+      "source": "c-828e752a32",
+      "target": "c-9ea91b76e8",
+      "weight": 0.2,
+      "channels": [
+        "email"
+      ],
+      "label": "1 shared interaction",
+      "last_seen": "2026-01-15",
+      "shared_count": 1,
+      "via_group_count": 1,
+      "source_origins": [
+        "email:work-archive"
+      ],
+      "via_emails": [
+        "ben@example.org",
+        "omar@example.org"
+      ],
+      "topics": [
+        "Design review thread: graph controls"
+      ]
     },
     {
-      "source": "c-clara",
-      "target": "c-hana",
-      "weight": 0.61,
-      "channels": ["zalo", "photo"],
-      "label": "6 shared interactions",
-      "last_seen": "2026-11-27",
-      "shared_count": 6,
-      "via_group_count": 2,
-      "source_origins": ["messaging:zalo", "photos:saigon-coffee-2026"],
-      "via_emails": ["clara@example.net", "hana@example.com"],
-      "topics": ["saigon-coffee-2026"]
+      "source": "c-828e752a32",
+      "target": "c-d4e3f52c47",
+      "weight": 0.2,
+      "channels": [
+        "email"
+      ],
+      "label": "1 shared interaction",
+      "last_seen": "2026-01-15",
+      "shared_count": 1,
+      "via_group_count": 1,
+      "source_origins": [
+        "email:work-archive"
+      ],
+      "via_emails": [
+        "david@example.com",
+        "omar@example.org"
+      ],
+      "topics": [
+        "Design review thread: graph controls"
+      ]
     },
     {
-      "source": "c-david",
-      "target": "c-hana",
-      "weight": 0.41,
-      "channels": ["photo", "zalo"],
+      "source": "c-828e752a32",
+      "target": "person-alice",
+      "weight": 0.2,
+      "channels": [
+        "email"
+      ],
+      "label": "1 shared interaction",
+      "last_seen": "2026-01-15",
+      "shared_count": 1,
+      "via_group_count": 1,
+      "source_origins": [
+        "email:work-archive"
+      ],
+      "via_emails": [
+        "alice-work@example.org",
+        "omar@example.org"
+      ],
+      "topics": [
+        "Design review thread: graph controls"
+      ]
+    },
+    {
+      "source": "c-9ea91b76e8",
+      "target": "c-ba3aa0f432",
+      "weight": 0.56,
+      "channels": [
+        "email",
+        "photo",
+        "whatsapp"
+      ],
+      "label": "9 shared interactions",
+      "last_seen": "2026-02-09",
+      "shared_count": 9,
+      "via_group_count": 8,
+      "source_origins": [
+        "email:personal-archive",
+        "email:unlabeled",
+        "messaging:whatsapp",
+        "photos:photo_sidecar"
+      ],
+      "via_emails": [
+        "ben@example.org",
+        "clara@example.net"
+      ],
+      "topics": [
+        "Coffee in Lisbon next week?"
+      ]
+    },
+    {
+      "source": "c-9ea91b76e8",
+      "target": "c-d4e3f52c47",
+      "weight": 0.25,
+      "channels": [
+        "email",
+        "viber"
+      ],
       "label": "4 shared interactions",
-      "last_seen": "2026-11-27",
+      "last_seen": "2026-02-05",
       "shared_count": 4,
       "via_group_count": 2,
-      "source_origins": ["photos:saigon-coffee-2026", "messaging:zalo"],
-      "via_emails": ["david@example.com", "hana@example.com"],
-      "topics": ["saigon-coffee-2026"]
+      "source_origins": [
+        "email:work-archive",
+        "messaging:viber"
+      ],
+      "via_emails": [
+        "ben@example.org",
+        "david@example.com"
+      ],
+      "topics": [
+        "Architecture draft: idempotent mbox dedup",
+        "Design review thread: graph controls"
+      ]
+    },
+    {
+      "source": "c-9ea91b76e8",
+      "target": "c-e06303dc0d",
+      "weight": 0.2,
+      "channels": [
+        "email"
+      ],
+      "label": "1 shared interaction",
+      "last_seen": "2026-01-28",
+      "shared_count": 1,
+      "via_group_count": 1,
+      "source_origins": [
+        "email:work-archive"
+      ],
+      "via_emails": [
+        "ben@example.org",
+        "felix@example.net"
+      ],
+      "topics": [
+        "Alpine Workshop panel invitation"
+      ]
+    },
+    {
+      "source": "c-9ea91b76e8",
+      "target": "person-alice",
+      "weight": 0.81,
+      "channels": [
+        "email",
+        "photo",
+        "whatsapp"
+      ],
+      "label": "13 shared interactions",
+      "last_seen": "2026-02-09",
+      "shared_count": 13,
+      "via_group_count": 11,
+      "source_origins": [
+        "email:personal-archive",
+        "email:unlabeled",
+        "email:work-archive",
+        "messaging:whatsapp",
+        "photos:alpine-workshop-2026"
+      ],
+      "via_emails": [
+        "alice-work@example.org",
+        "alice@example.com",
+        "ben@example.org"
+      ],
+      "topics": [
+        "Architecture draft: idempotent mbox dedup",
+        "Coffee in Lisbon next week?",
+        "Design review thread: graph controls",
+        "Alpine Workshop panel invitation",
+        "alpine-workshop-2026"
+      ]
+    },
+    {
+      "source": "c-ba3aa0f432",
+      "target": "c-d4e3f52c47",
+      "weight": 0.5,
+      "channels": [
+        "email",
+        "photo",
+        "zalo"
+      ],
+      "label": "8 shared interactions",
+      "last_seen": "2026-02-12",
+      "shared_count": 8,
+      "via_group_count": 5,
+      "source_origins": [
+        "email:unlabeled",
+        "messaging:zalo",
+        "photos:kyoto-trip-2026",
+        "photos:saigon-coffee-2026"
+      ],
+      "via_emails": [
+        "clara@example.net",
+        "david@example.com"
+      ],
+      "topics": [
+        "Shared album metadata from Kyoto trip",
+        "saigon-coffee-2026",
+        "kyoto-trip-2026"
+      ]
+    },
+    {
+      "source": "c-ba3aa0f432",
+      "target": "person-alice",
+      "weight": 1.0,
+      "channels": [
+        "email",
+        "photo",
+        "whatsapp",
+        "zalo"
+      ],
+      "label": "16 shared interactions",
+      "last_seen": "2026-02-09",
+      "shared_count": 16,
+      "via_group_count": 14,
+      "source_origins": [
+        "email:personal-archive",
+        "email:unlabeled",
+        "messaging:whatsapp",
+        "messaging:zalo",
+        "photos:kyoto-trip-2026",
+        "photos:saigon-coffee-2026"
+      ],
+      "via_emails": [
+        "ali-travel@example.net",
+        "alice@example.com",
+        "clara@example.net"
+      ],
+      "topics": [
+        "Coffee in Lisbon next week?",
+        "Kyoto trip metadata sidecar notes",
+        "Saigon morning roastery meetup",
+        "Shared album metadata from Kyoto trip",
+        "saigon-coffee-2026"
+      ]
+    },
+    {
+      "source": "c-ba3aa0f432",
+      "target": "person-hana",
+      "weight": 0.31,
+      "channels": [
+        "email",
+        "photo",
+        "zalo"
+      ],
+      "label": "5 shared interactions",
+      "last_seen": "2026-01-31",
+      "shared_count": 5,
+      "via_group_count": 5,
+      "source_origins": [
+        "email:personal-archive",
+        "messaging:zalo",
+        "photos:saigon-coffee-2026"
+      ],
+      "via_emails": [
+        "clara@example.net",
+        "hana@example.com"
+      ],
+      "topics": [
+        "Saigon morning roastery meetup",
+        "saigon-coffee-2026"
+      ]
+    },
+    {
+      "source": "c-d4e3f52c47",
+      "target": "person-alice",
+      "weight": 0.69,
+      "channels": [
+        "email",
+        "photo",
+        "viber",
+        "zalo"
+      ],
+      "label": "11 shared interactions",
+      "last_seen": "2026-02-06",
+      "shared_count": 11,
+      "via_group_count": 7,
+      "source_origins": [
+        "email:unlabeled",
+        "email:work-archive",
+        "messaging:viber",
+        "messaging:zalo",
+        "photos:saigon-coffee-2026"
+      ],
+      "via_emails": [
+        "alice-work@example.org",
+        "alice@example.com",
+        "david@example.com"
+      ],
+      "topics": [
+        "Architecture draft: idempotent mbox dedup",
+        "Design review thread: graph controls",
+        "Shared album metadata from Kyoto trip",
+        "Travel SIM reminder for Q1",
+        "Quick phone update"
+      ]
+    },
+    {
+      "source": "c-d4e3f52c47",
+      "target": "person-hana",
+      "weight": 0.25,
+      "channels": [
+        "photo",
+        "zalo"
+      ],
+      "label": "4 shared interactions",
+      "last_seen": "2026-01-31",
+      "shared_count": 4,
+      "via_group_count": 4,
+      "source_origins": [
+        "messaging:zalo",
+        "photos:saigon-coffee-2026"
+      ],
+      "via_emails": [],
+      "topics": [
+        "saigon-coffee-2026"
+      ]
+    },
+    {
+      "source": "c-e06303dc0d",
+      "target": "person-alice",
+      "weight": 0.2,
+      "channels": [
+        "email"
+      ],
+      "label": "2 shared interactions",
+      "last_seen": "2026-01-28",
+      "shared_count": 2,
+      "via_group_count": 1,
+      "source_origins": [
+        "email:work-archive"
+      ],
+      "via_emails": [
+        "alice-work@example.org",
+        "felix@example.net"
+      ],
+      "topics": [
+        "Alpine Workshop panel invitation"
+      ]
+    },
+    {
+      "source": "person-alice",
+      "target": "person-hana",
+      "weight": 0.31,
+      "channels": [
+        "email",
+        "photo",
+        "zalo"
+      ],
+      "label": "5 shared interactions",
+      "last_seen": "2026-01-31",
+      "shared_count": 5,
+      "via_group_count": 5,
+      "source_origins": [
+        "email:personal-archive",
+        "messaging:zalo",
+        "photos:saigon-coffee-2026"
+      ],
+      "via_emails": [
+        "ali-travel@example.net",
+        "hana@example.com"
+      ],
+      "topics": [
+        "Saigon morning roastery meetup",
+        "saigon-coffee-2026"
+      ]
     }
   ],
   "ingestion_runs": [
     {
       "file": "personal-archive/INBOX",
       "channel": "email",
-      "account": "personal-archive",
-      "messages_seen": 96,
-      "new_unique_added": 96,
+      "messages_seen": 6,
+      "new_unique_added": 6,
       "duplicates_merged": 0,
-      "status": "ingested"
+      "status": "ingested",
+      "account": "personal-archive"
+    },
+    {
+      "file": "sample-archive-1.mbox",
+      "channel": "email",
+      "messages_seen": 3,
+      "new_unique_added": 2,
+      "duplicates_merged": 1,
+      "status": "deduplicated"
+    },
+    {
+      "file": "sample-archive-2.mbox",
+      "channel": "email",
+      "messages_seen": 4,
+      "new_unique_added": 2,
+      "duplicates_merged": 2,
+      "status": "deduplicated"
     },
     {
       "file": "work-archive/Entwürfe",
       "channel": "email",
-      "account": "work-archive",
-      "messages_seen": 58,
-      "new_unique_added": 52,
-      "duplicates_merged": 6,
-      "status": "deduplicated"
+      "messages_seen": 5,
+      "new_unique_added": 5,
+      "duplicates_merged": 0,
+      "status": "ingested",
+      "account": "work-archive"
     },
     {
-      "file": "sample-contacts.vcf",
+      "file": "sample-google.csv",
       "channel": "contacts",
+      "messages_seen": 4,
+      "new_unique_added": 4,
+      "duplicates_merged": 0,
+      "status": "ingested"
+    },
+    {
+      "file": "sample-iphone.vcf",
+      "channel": "contacts",
+      "messages_seen": 2,
+      "new_unique_added": 2,
+      "duplicates_merged": 0,
+      "status": "ingested"
+    },
+    {
+      "file": "sample-chat.txt",
+      "channel": "whatsapp",
+      "messages_seen": 6,
+      "new_unique_added": 6,
+      "duplicates_merged": 0,
+      "status": "ingested"
+    },
+    {
+      "file": "sample-viber.csv",
+      "channel": "viber",
+      "messages_seen": 4,
+      "new_unique_added": 4,
+      "duplicates_merged": 0,
+      "status": "ingested"
+    },
+    {
+      "file": "sample-zalo.json",
+      "channel": "zalo",
       "messages_seen": 5,
       "new_unique_added": 5,
       "duplicates_merged": 0,
       "status": "ingested"
     },
     {
-      "file": "sample-photos-sidecar.json",
+      "file": "sample-sidecars.json",
       "channel": "photo",
-      "messages_seen": 19,
-      "new_unique_added": 19,
+      "messages_seen": 5,
+      "new_unique_added": 5,
       "duplicates_merged": 0,
       "status": "ingested"
     }
   ],
   "photo_events": [
     {
-      "photo_id": "ph-001",
-      "captured_at": "2026-11-02T10:20:00Z",
-      "location": { "label": "Kyoto, JP (coarse)", "geohash": "xn0x6" },
+      "captured_at": "2026-01-08T15:20:00Z",
+      "location": {
+        "label": "Lisbon, PT",
+        "lat_coarse": 38.72,
+        "lon_coarse": -9.14
+      },
       "person_clusters": [
-        { "cluster_id": "cl-01", "contact_id": "c-alice", "confidence": 0.98 },
-        { "cluster_id": "cl-02", "contact_id": "c-clara", "confidence": 0.96 },
-        { "cluster_id": "cl-03", "contact_id": "c-david", "confidence": 0.91 }
+        {
+          "cluster_id": "immich-ben",
+          "confidence": 0.95,
+          "name": "Ben Chen",
+          "contact_id": "c-9ea91b76e8"
+        },
+        {
+          "cluster_id": "immich-clara",
+          "confidence": 0.91,
+          "name": "Clara Sato",
+          "contact_id": "c-ba3aa0f432"
+        }
       ],
-      "event_group": "kyoto-autumn-2026"
+      "photo_id": "ph-lisbon-002"
     },
     {
-      "photo_id": "ph-002",
-      "captured_at": "2026-11-27T08:15:00Z",
-      "location": { "label": "Ho Chi Minh City, VN (coarse)", "geohash": "w3gv4" },
+      "captured_at": "2026-01-29T16:10:00Z",
+      "event_group": "alpine-workshop-2026",
+      "location": {
+        "geohash": "u0qjd",
+        "label": "Zurich, CH",
+        "lat_coarse": 47.38,
+        "lon_coarse": 8.54
+      },
       "person_clusters": [
-        { "cluster_id": "cl-01", "contact_id": "c-alice", "confidence": 0.97 },
-        { "cluster_id": "cl-02", "contact_id": "c-clara", "confidence": 0.94 },
-        { "cluster_id": "cl-06", "contact_id": "c-hana", "confidence": 0.89 },
-        { "cluster_id": "cl-03", "contact_id": "c-david", "confidence": 0.87 }
+        {
+          "cluster_id": "cl-alice",
+          "confidence": 0.97,
+          "name": "Alice Rivera",
+          "contact_id": "person-alice"
+        },
+        {
+          "cluster_id": "cl-felix",
+          "confidence": 0.93,
+          "name": "Felix Meyer"
+        },
+        {
+          "cluster_id": "cl-ben",
+          "confidence": 0.9,
+          "name": "Ben Chen",
+          "contact_id": "c-9ea91b76e8"
+        }
       ],
-      "event_group": "saigon-coffee-2026"
+      "photo_id": "ph-zurich-004"
+    },
+    {
+      "captured_at": "2026-01-31T02:45:00Z",
+      "event_group": "saigon-coffee-2026",
+      "location": {
+        "geohash": "w3gv4",
+        "label": "Ho Chi Minh City, VN",
+        "lat_coarse": 10.78,
+        "lon_coarse": 106.7
+      },
+      "person_clusters": [
+        {
+          "cluster_id": "cl-alice",
+          "confidence": 0.98,
+          "name": "Alice Rivera",
+          "contact_id": "person-alice"
+        },
+        {
+          "cluster_id": "cl-clara",
+          "confidence": 0.94,
+          "name": "Clara Sato",
+          "contact_id": "c-ba3aa0f432"
+        },
+        {
+          "cluster_id": "cl-hana",
+          "confidence": 0.91,
+          "name": "Tran Ngoc Hana",
+          "contact_id": "person-hana"
+        },
+        {
+          "cluster_id": "cl-david",
+          "confidence": 0.88,
+          "name": "David Park",
+          "contact_id": "c-d4e3f52c47"
+        }
+      ],
+      "photo_id": "ph-saigon-003"
+    },
+    {
+      "captured_at": "2026-02-02T09:45:00Z",
+      "event_group": "kyoto-trip-2026",
+      "location": {
+        "geohash": "xn0x6",
+        "label": "Kyoto, JP",
+        "lat_coarse": 35.01,
+        "lon_coarse": 135.77
+      },
+      "person_clusters": [
+        {
+          "cluster_id": "cl-clara",
+          "confidence": 0.96,
+          "name": "Clara Sato",
+          "contact_id": "c-ba3aa0f432"
+        },
+        {
+          "cluster_id": "cl-david",
+          "confidence": 0.92,
+          "name": "David Park",
+          "contact_id": "c-d4e3f52c47"
+        }
+      ],
+      "photo_id": "ph-kyoto-001"
+    },
+    {
+      "captured_at": "2026-02-02T11:30:00Z",
+      "event_group": "kyoto-trip-2026",
+      "location": {
+        "geohash": "xn0x6",
+        "label": "Kyoto, JP",
+        "lat_coarse": 35.01,
+        "lon_coarse": 135.77
+      },
+      "person_clusters": [
+        {
+          "cluster_id": "cl-alice",
+          "confidence": 0.97,
+          "name": "Alice Rivera",
+          "contact_id": "person-alice"
+        },
+        {
+          "cluster_id": "cl-clara",
+          "confidence": 0.95,
+          "name": "Clara Sato",
+          "contact_id": "c-ba3aa0f432"
+        }
+      ],
+      "photo_id": "ph-kyoto-005"
     }
   ],
   "active_rules": [
     {
       "file": "rules/ingestion.default.json",
       "scope": "committed default",
-      "summary": "Message-ID primary dedup + SHA-256 fallback; extensionless mbox & Unicode names supported."
+      "summary": "Message-ID primary dedup + SHA-256 fallback; snippet-only by default; no raw photos."
     },
     {
       "file": "rules/curation.default.json",
       "scope": "committed default",
-      "summary": "Filter noreply@/bulk headers; auto-merge exact email/E.164 only; never auto-merge fuzzy names."
+      "summary": "Filter noreply@/bulk senders; auto-merge exact email/phone only; never auto-merge fuzzy names."
     },
     {
       "file": "rules/contact_sync.default.json",
@@ -508,8 +1228,1024 @@
     },
     {
       "file": "rules/overrides/identity_map.local.json",
-      "scope": "template: rules/identity_map.example.json",
+      "scope": "synthetic demo (examples/identity_map.demo.json)",
       "summary": "Links multiple email addresses, handles, nicknames, and canonical photo_tag to one person (ADR-0009)."
+    }
+  ],
+  "demo_stats": {
+    "mode": "synthetic_demo",
+    "contacts": {
+      "total": 9,
+      "curated": 6,
+      "candidate": 1,
+      "discovered": 1,
+      "ignored": 1,
+      "is_self_count": 1,
+      "with_structured_name": 2,
+      "with_nickname": 2,
+      "with_aliases": 2,
+      "with_photo_tag": 2,
+      "with_phone": 6,
+      "with_multiple_emails": 2,
+      "iphone_synced": 2,
+      "with_conflicts": 2,
+      "unique_email_addresses": 12,
+      "unique_phone_numbers": 7,
+      "total_aliases": 7
+    },
+    "channels": {
+      "email_mbox": 9,
+      "photos": 5,
+      "google_csv": 4,
+      "whatsapp": 4,
+      "zalo": 4,
+      "viber": 3,
+      "iphone_vcard": 2
+    },
+    "account_export_counts": {
+      "personal-archive": {
+        "emails": 6,
+        "contacts": 6
+      },
+      "work-archive": {
+        "emails": 5,
+        "contacts": 5
+      }
+    },
+    "identity_map_people_count": 2,
+    "source_breakdown": {
+      "contacts": [
+        {
+          "origin": "google_csv",
+          "contacts": 4,
+          "interactions": 4
+        },
+        {
+          "origin": "iphone_vcard",
+          "contacts": 2,
+          "interactions": 2
+        }
+      ],
+      "email": [
+        {
+          "origin": "work-archive",
+          "contacts": 5,
+          "interactions": 14
+        },
+        {
+          "origin": "personal-archive",
+          "contacts": 5,
+          "interactions": 13
+        },
+        {
+          "origin": "unlabeled",
+          "contacts": 4,
+          "interactions": 11
+        }
+      ],
+      "messaging": [
+        {
+          "origin": "whatsapp",
+          "contacts": 4,
+          "interactions": 24
+        },
+        {
+          "origin": "zalo",
+          "contacts": 4,
+          "interactions": 16
+        },
+        {
+          "origin": "viber",
+          "contacts": 3,
+          "interactions": 8
+        }
+      ],
+      "photos": [
+        {
+          "origin": "saigon-coffee-2026",
+          "contacts": 4,
+          "interactions": 4
+        },
+        {
+          "origin": "kyoto-trip-2026",
+          "contacts": 3,
+          "interactions": 4
+        },
+        {
+          "origin": "alpine-workshop-2026",
+          "contacts": 2,
+          "interactions": 2
+        },
+        {
+          "origin": "photo_sidecar",
+          "contacts": 2,
+          "interactions": 2
+        }
+      ]
+    },
+    "emails": {
+      "unique_messages": 15,
+      "with_attachments": 2,
+      "total_attachments": 2,
+      "by_year": {
+        "2025": 2,
+        "2026": 13
+      },
+      "by_account": {
+        "personal-archive": 6,
+        "(unlabeled)": 5,
+        "work-archive": 5
+      },
+      "top_domains": [
+        {
+          "domain": "example.com",
+          "count": 12
+        },
+        {
+          "domain": "example.net",
+          "count": 9
+        },
+        {
+          "domain": "example.org",
+          "count": 9
+        }
+      ]
+    },
+    "storage": {
+      "available": true,
+      "folders": {
+        "raw_email": 8275,
+        "raw_contacts": 1139,
+        "raw_messaging": 2881,
+        "raw_photos": 2374,
+        "parsed": 26467,
+        "curated": 49675,
+        "sqlite_index": 118784
+      },
+      "email_archives": [
+        {
+          "file": "personal-archive/INBOX",
+          "account": "personal-archive",
+          "size_bytes": 3114,
+          "messages_seen": 6,
+          "new_unique_added": 6,
+          "duplicates_merged": 0
+        },
+        {
+          "file": "sample-archive-1.mbox",
+          "account": "",
+          "size_bytes": 1005,
+          "messages_seen": 3,
+          "new_unique_added": 2,
+          "duplicates_merged": 1
+        },
+        {
+          "file": "sample-archive-2.mbox",
+          "account": "",
+          "size_bytes": 1251,
+          "messages_seen": 4,
+          "new_unique_added": 2,
+          "duplicates_merged": 2
+        },
+        {
+          "file": "work-archive/Entwürfe",
+          "account": "work-archive",
+          "size_bytes": 2905,
+          "messages_seen": 5,
+          "new_unique_added": 5,
+          "duplicates_merged": 0
+        }
+      ],
+      "total_bytes": 209595
+    },
+    "top_contacts": [
+      {
+        "id": "person-alice",
+        "display_name": "Alice Rivera",
+        "interaction_count": 29,
+        "email_count": 3,
+        "sources": [
+          "email_mbox",
+          "photos",
+          "viber",
+          "whatsapp",
+          "zalo"
+        ],
+        "is_self": true
+      },
+      {
+        "id": "c-ba3aa0f432",
+        "display_name": "Clara Sato",
+        "interaction_count": 20,
+        "email_count": 1,
+        "sources": [
+          "email_mbox",
+          "google_csv",
+          "iphone_vcard",
+          "photos",
+          "whatsapp",
+          "zalo"
+        ],
+        "is_self": false
+      },
+      {
+        "id": "c-9ea91b76e8",
+        "display_name": "Ben Chen",
+        "interaction_count": 16,
+        "email_count": 2,
+        "sources": [
+          "email_mbox",
+          "iphone_vcard",
+          "photos",
+          "viber",
+          "whatsapp"
+        ],
+        "is_self": false
+      },
+      {
+        "id": "c-d4e3f52c47",
+        "display_name": "David Park",
+        "interaction_count": 16,
+        "email_count": 1,
+        "sources": [
+          "email_mbox",
+          "google_csv",
+          "photos",
+          "viber",
+          "zalo"
+        ],
+        "is_self": false
+      },
+      {
+        "id": "c-1bbf8eb652",
+        "display_name": "Elena Novak",
+        "interaction_count": 7,
+        "email_count": 1,
+        "sources": [
+          "email_mbox",
+          "google_csv",
+          "whatsapp"
+        ],
+        "is_self": false
+      },
+      {
+        "id": "person-hana",
+        "display_name": "Tran Ngoc Hana",
+        "interaction_count": 5,
+        "email_count": 1,
+        "sources": [
+          "email_mbox",
+          "google_csv",
+          "photos",
+          "zalo"
+        ],
+        "is_self": false
+      },
+      {
+        "id": "c-e06303dc0d",
+        "display_name": "Felix",
+        "interaction_count": 2,
+        "email_count": 1,
+        "sources": [
+          "email_mbox"
+        ],
+        "is_self": false
+      },
+      {
+        "id": "c-828e752a32",
+        "display_name": "Omar",
+        "interaction_count": 1,
+        "email_count": 1,
+        "sources": [
+          "email_mbox"
+        ],
+        "is_self": false
+      }
+    ]
+  },
+  "demo_interactions": [
+    {
+      "id": null,
+      "channel": "zalo",
+      "timestamp": "2026-02-12T03:35:15Z",
+      "subject": "Zalo message",
+      "from": "David Park",
+      "to": [],
+      "participant_ids": [
+        "c-ba3aa0f432",
+        "c-d4e3f52c47"
+      ],
+      "is_group": false,
+      "accounts": [
+        "zalo"
+      ],
+      "attachment_count": 1,
+      "snippet": "Yes, bringing the camera metadata export too.",
+      "body": "Yes, bringing the camera metadata export too."
+    },
+    {
+      "id": null,
+      "channel": "zalo",
+      "timestamp": "2026-02-12T03:30:00Z",
+      "subject": "Zalo message",
+      "from": "Clara Sato",
+      "to": [],
+      "participant_ids": [
+        "c-ba3aa0f432",
+        "c-d4e3f52c47"
+      ],
+      "is_group": false,
+      "accounts": [
+        "zalo"
+      ],
+      "attachment_count": 0,
+      "snippet": "Should we meet for coffee near the station tomorrow?",
+      "body": "Should we meet for coffee near the station tomorrow?"
+    },
+    {
+      "id": "digest-2026-02@example.net",
+      "channel": "email",
+      "timestamp": "2026-02-10T06:00:00Z",
+      "subject": "Automated community roundup",
+      "from": "noreply@example.net",
+      "to": [
+        "alice@example.com"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-6e436ba8b8"
+      ],
+      "is_group": false,
+      "accounts": [
+        "personal-archive"
+      ],
+      "attachment_count": 0,
+      "snippet": "Automated monthly digest that curation rules should automatically filter out.",
+      "body": "Automated monthly digest that curation rules should automatically filter out."
+    },
+    {
+      "id": null,
+      "channel": "whatsapp",
+      "timestamp": "2026-02-09T16:30:00Z",
+      "subject": "Whatsapp message",
+      "from": "Clara Sato",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "c-9ea91b76e8",
+        "c-1bbf8eb652"
+      ],
+      "is_group": true,
+      "accounts": [
+        "whatsapp"
+      ],
+      "attachment_count": 0,
+      "snippet": "Will double-check my organization field before the next iPhone sync export.",
+      "body": "Will double-check my organization field before the next iPhone sync export."
+    },
+    {
+      "id": "msg-lisbon-006@example.com",
+      "channel": "email",
+      "timestamp": "2026-02-09T16:12:00Z",
+      "subject": "Re: Coffee in Lisbon next week?",
+      "from": "alice@example.com",
+      "to": [
+        "ben@example.org",
+        "clara@example.net"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "c-9ea91b76e8"
+      ],
+      "is_group": true,
+      "accounts": [
+        "personal-archive"
+      ],
+      "attachment_count": 0,
+      "snippet": "Hey Ben and Clara, Putting together the follow-up notes from our Lisbon coffee walk-through. I still need to reconcile Clara's organization label between iPhone vCard (Kyoto Collective) and Google Contacts (Pacific Labs). Best, Ali",
+      "body": "Hey Ben and Clara,\n\nPutting together the follow-up notes from our Lisbon coffee walk-through.\nI still need to reconcile Clara's organization label between iPhone vCard\n(Kyoto Collective) and Google Contacts (Pacific Labs).\n\nBest,\nAli"
+    },
+    {
+      "id": null,
+      "channel": "viber",
+      "timestamp": "2026-02-06T09:18:45Z",
+      "subject": "Viber message",
+      "from": "Alice Rivera",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-d4e3f52c47"
+      ],
+      "is_group": false,
+      "accounts": [
+        "viber"
+      ],
+      "attachment_count": 0,
+      "snippet": "Got it — both numbers stay noted until you drop the travel SIM.",
+      "body": "Got it — both numbers stay noted until you drop the travel SIM."
+    },
+    {
+      "id": null,
+      "channel": "viber",
+      "timestamp": "2026-02-06T09:15:00Z",
+      "subject": "Viber message",
+      "from": "David Park",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-d4e3f52c47"
+      ],
+      "is_group": false,
+      "accounts": [
+        "viber"
+      ],
+      "attachment_count": 0,
+      "snippet": "Keeping my travel SIM (+1-555-0199) active until March.",
+      "body": "Keeping my travel SIM (+1-555-0199) active until March."
+    },
+    {
+      "id": null,
+      "channel": "viber",
+      "timestamp": "2026-02-05T14:12:30Z",
+      "subject": "Viber message",
+      "from": "Ben Chen",
+      "to": [],
+      "participant_ids": [
+        "c-9ea91b76e8",
+        "c-d4e3f52c47"
+      ],
+      "is_group": false,
+      "accounts": [
+        "viber"
+      ],
+      "attachment_count": 1,
+      "snippet": "Looks good — attaching summary diagram.",
+      "body": "Looks good — attaching summary diagram."
+    },
+    {
+      "id": null,
+      "channel": "viber",
+      "timestamp": "2026-02-05T14:10:00Z",
+      "subject": "Viber message",
+      "from": "David Park",
+      "to": [],
+      "participant_ids": [
+        "c-9ea91b76e8",
+        "c-d4e3f52c47"
+      ],
+      "is_group": false,
+      "accounts": [
+        "viber"
+      ],
+      "attachment_count": 0,
+      "snippet": "Reviewing the architecture draft tonight.",
+      "body": "Reviewing the architecture draft tonight."
+    },
+    {
+      "id": "msg-sim-010@example.com",
+      "channel": "email",
+      "timestamp": "2026-02-04T10:05:00Z",
+      "subject": "Travel SIM reminder for Q1",
+      "from": "david@example.com",
+      "to": [
+        "alice-work@example.org"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-d4e3f52c47"
+      ],
+      "is_group": false,
+      "accounts": [
+        "work-archive"
+      ],
+      "attachment_count": 0,
+      "snippet": "Quick note: my primary number remains +1-555-0142, and the travel SIM +1-555-0199 stays active until the end of the quarter.",
+      "body": "Quick note: my primary number remains +1-555-0142, and the travel SIM\n+1-555-0199 stays active until the end of the quarter."
+    },
+    {
+      "id": "",
+      "channel": "email",
+      "timestamp": "2026-02-04T10:05:00Z",
+      "subject": "Quick phone update",
+      "from": "david@example.com",
+      "to": [
+        "alice@example.com"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-d4e3f52c47"
+      ],
+      "is_group": false,
+      "accounts": [],
+      "attachment_count": 0,
+      "snippet": "Hey Alice, I switched to +1-555-0142 for travel this quarter.",
+      "body": "Hey Alice, I switched to +1-555-0142 for travel this quarter."
+    },
+    {
+      "id": "msg-003@example.net",
+      "channel": "email",
+      "timestamp": "2026-02-02T18:40:00Z",
+      "subject": "Shared album metadata from Kyoto trip",
+      "from": "clara@example.net",
+      "to": [
+        "alice@example.com",
+        "david@example.com"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "c-d4e3f52c47"
+      ],
+      "is_group": true,
+      "accounts": [],
+      "attachment_count": 0,
+      "snippet": "Attached the sidecar summary with timestamps and coarse locations from the trip.",
+      "body": "Attached the sidecar summary with timestamps and coarse locations from the trip."
+    },
+    {
+      "id": "ph-kyoto-005",
+      "channel": "photo",
+      "timestamp": "2026-02-02T11:30:00Z",
+      "subject": "Photo Event: kyoto-trip-2026 (ph-kyoto-005)",
+      "from": "kyoto-trip-2026",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432"
+      ],
+      "is_group": false,
+      "accounts": [
+        "kyoto-trip-2026"
+      ],
+      "attachment_count": 0,
+      "snippet": "2 recognized face clusters at Kyoto, JP (coarse geohash xn0x6).",
+      "body": "Photo ID: ph-kyoto-005\nCaptured: 2026-02-02T11:30:00Z\nLocation: Kyoto, JP (coarse, geohash xn0x6)\nClusters: Alice Rivera (0.97), Clara Sato (0.95)"
+    },
+    {
+      "id": "ph-kyoto-001",
+      "channel": "photo",
+      "timestamp": "2026-02-02T09:45:00Z",
+      "subject": "Photo Event: kyoto-trip-2026 (ph-kyoto-001)",
+      "from": "kyoto-trip-2026",
+      "to": [],
+      "participant_ids": [
+        "c-ba3aa0f432",
+        "c-d4e3f52c47"
+      ],
+      "is_group": false,
+      "accounts": [
+        "kyoto-trip-2026"
+      ],
+      "attachment_count": 0,
+      "snippet": "2 recognized face clusters at Kyoto, JP (coarse geohash xn0x6).",
+      "body": "Photo ID: ph-kyoto-001\nCaptured: 2026-02-02T09:45:00Z\nLocation: Kyoto, JP (coarse, geohash xn0x6)\nClusters: Clara Sato (0.96), David Park (0.92)"
+    },
+    {
+      "id": "ph-saigon-003",
+      "channel": "photo",
+      "timestamp": "2026-01-31T02:45:00Z",
+      "subject": "Photo Event: saigon-coffee-2026 (ph-saigon-003)",
+      "from": "saigon-coffee-2026",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "c-d4e3f52c47",
+        "person-hana"
+      ],
+      "is_group": true,
+      "accounts": [
+        "saigon-coffee-2026"
+      ],
+      "attachment_count": 0,
+      "snippet": "4 recognized face clusters at Ho Chi Minh City, VN (coarse geohash w3gv4).",
+      "body": "Photo ID: ph-saigon-003\nCaptured: 2026-01-31T02:45:00Z\nLocation: Ho Chi Minh City, VN (coarse, geohash w3gv4)\nClusters: Alice Rivera (0.98), Clara Sato (0.94), Tran Ngoc Hana (0.91), David Park (0.88)"
+    },
+    {
+      "id": null,
+      "channel": "zalo",
+      "timestamp": "2026-01-31T02:06:10Z",
+      "subject": "Zalo message",
+      "from": "Clara Sato",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "c-d4e3f52c47",
+        "person-hana"
+      ],
+      "is_group": true,
+      "accounts": [
+        "zalo"
+      ],
+      "attachment_count": 0,
+      "snippet": "On my way with the Kyoto sidecar checklist!",
+      "body": "On my way with the Kyoto sidecar checklist!"
+    },
+    {
+      "id": null,
+      "channel": "zalo",
+      "timestamp": "2026-01-31T02:04:20Z",
+      "subject": "Zalo message",
+      "from": "Alice Rivera",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "c-d4e3f52c47",
+        "person-hana"
+      ],
+      "is_group": true,
+      "accounts": [
+        "zalo"
+      ],
+      "attachment_count": 0,
+      "snippet": "Awesome, bringing the printed name-order examples for Vietnamese contacts.",
+      "body": "Awesome, bringing the printed name-order examples for Vietnamese contacts."
+    },
+    {
+      "id": null,
+      "channel": "zalo",
+      "timestamp": "2026-01-31T02:00:00Z",
+      "subject": "Zalo message",
+      "from": "Tran Ngoc Hana",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "c-d4e3f52c47",
+        "person-hana"
+      ],
+      "is_group": true,
+      "accounts": [
+        "zalo"
+      ],
+      "attachment_count": 0,
+      "snippet": "Reserved the upstairs table at the Saigon roastery for 09:00.",
+      "body": "Reserved the upstairs table at the Saigon roastery for 09:00."
+    },
+    {
+      "id": "msg-saigon-005@example.com",
+      "channel": "email",
+      "timestamp": "2026-01-30T07:45:00Z",
+      "subject": "Saigon morning roastery meetup",
+      "from": "hana@example.com",
+      "to": [
+        "ali-travel@example.net",
+        "clara@example.net"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "person-hana"
+      ],
+      "is_group": true,
+      "accounts": [
+        "personal-archive"
+      ],
+      "attachment_count": 0,
+      "snippet": "Hi Ali and Clara, Looking forward to hosting the morning coffee meetup in District 1. I reserved the quiet upstairs table near the balcony for 09:00 so we can compare photo metadata workflows and test Zalo export parsing. See you both soon!",
+      "body": "Hi Ali and Clara,\n\nLooking forward to hosting the morning coffee meetup in District 1.\nI reserved the quiet upstairs table near the balcony for 09:00 so we can\ncompare photo metadata workflows and test Zalo export parsing.\n\nSee you both soon!\nHana"
+    },
+    {
+      "id": "ph-zurich-004",
+      "channel": "photo",
+      "timestamp": "2026-01-29T16:10:00Z",
+      "subject": "Photo Event: alpine-workshop-2026 (ph-zurich-004)",
+      "from": "alpine-workshop-2026",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-9ea91b76e8"
+      ],
+      "is_group": false,
+      "accounts": [
+        "alpine-workshop-2026"
+      ],
+      "attachment_count": 0,
+      "snippet": "3 recognized face clusters at Zurich, CH (coarse geohash u0qjd).",
+      "body": "Photo ID: ph-zurich-004\nCaptured: 2026-01-29T16:10:00Z\nLocation: Zurich, CH (coarse, geohash u0qjd)\nClusters: Alice Rivera (0.97), Felix Meyer (0.93), Ben Chen (0.9)"
+    },
+    {
+      "id": "msg-alpine-009@example.org",
+      "channel": "email",
+      "timestamp": "2026-01-28T14:05:00Z",
+      "subject": "Re: Alpine Workshop panel invitation",
+      "from": "alice-work@example.org",
+      "to": [
+        "felix@example.net",
+        "ben@example.org"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-9ea91b76e8",
+        "c-e06303dc0d"
+      ],
+      "is_group": true,
+      "accounts": [
+        "work-archive"
+      ],
+      "attachment_count": 0,
+      "snippet": "Hi Felix, Yes, count me in! Copying Ben since he collaborated on the design review and graph architecture slides we can reference during the session. Best, Alice",
+      "body": "Hi Felix,\n\nYes, count me in! Copying Ben since he collaborated on the design review\nand graph architecture slides we can reference during the session.\n\nBest,\nAlice"
+    },
+    {
+      "id": "msg-alpine-008@example.net",
+      "channel": "email",
+      "timestamp": "2026-01-27T11:20:00Z",
+      "subject": "Alpine Workshop panel invitation",
+      "from": "felix@example.net",
+      "to": [
+        "alice-work@example.org"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-e06303dc0d"
+      ],
+      "is_group": false,
+      "accounts": [
+        "work-archive"
+      ],
+      "attachment_count": 0,
+      "snippet": "Hello Alice, We are finalizing the spring schedule for Alpine Workshop in Zurich. Would you be open to a 20-minute lightning talk on local-first contact curation and selective iPhone sync? Happy to share the draft outline if the dates fit y",
+      "body": "Hello Alice,\n\nWe are finalizing the spring schedule for Alpine Workshop in Zurich.\nWould you be open to a 20-minute lightning talk on local-first contact curation\nand selective iPhone sync?\n\nHappy to share the draft outline if the dates fit your calendar.\n\nBest regards,\nFelix"
+    },
+    {
+      "id": "msg-kyoto-004@example.net",
+      "channel": "email",
+      "timestamp": "2026-01-18T11:04:00Z",
+      "subject": "Kyoto trip metadata sidecar notes",
+      "from": "clara@example.net",
+      "to": [
+        "ali-travel@example.net"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432"
+      ],
+      "is_group": false,
+      "accounts": [
+        "personal-archive"
+      ],
+      "attachment_count": 1,
+      "snippet": "Hi Ali, Here is the sidecar JSON export with coarse Kyoto geohashes and face cluster IDs (no raw photos included). One heads-up: my album cluster label still reads \"C. Sato\", so keeping \"Clara Sato\" as the canonical photo_tag makes exports",
+      "body": "Hi Ali,\n\nHere is the sidecar JSON export with coarse Kyoto geohashes and face cluster IDs\n(no raw photos included). One heads-up: my album cluster label still reads\n\"C. Sato\", so keeping \"Clara Sato\" as the canonical photo_tag makes exports clean.\n\nTalk soon,\nClara"
+    },
+    {
+      "id": "msg-design-007@example.org",
+      "channel": "email",
+      "timestamp": "2026-01-15T17:42:00Z",
+      "subject": "Design review thread: graph controls",
+      "from": "ben@example.org",
+      "to": [
+        "alice-work@example.org",
+        "david@example.com",
+        "omar@example.org"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-9ea91b76e8",
+        "c-d4e3f52c47",
+        "c-828e752a32"
+      ],
+      "is_group": true,
+      "accounts": [
+        "work-archive"
+      ],
+      "attachment_count": 0,
+      "snippet": "Hi everyone, Updated the wireframe contrast tokens for the Relationship Graph sidebar: - Node summary stays open above the source radio buttons - Linked email pills show per-address counts directly - Dark-mode contrast ratios verified on se",
+      "body": "Hi everyone,\n\nUpdated the wireframe contrast tokens for the Relationship Graph sidebar:\n- Node summary stays open above the source radio buttons\n- Linked email pills show per-address counts directly\n- Dark-mode contrast ratios verified on secondary labels\n\nCopying Omar for visibility on the accessibility checklist.\n\nCheers,\nBen"
+    },
+    {
+      "id": "ph-lisbon-002",
+      "channel": "photo",
+      "timestamp": "2026-01-08T15:20:00Z",
+      "subject": "Photo Event: photo-event (ph-lisbon-002)",
+      "from": "photo-event",
+      "to": [],
+      "participant_ids": [
+        "c-ba3aa0f432",
+        "c-9ea91b76e8"
+      ],
+      "is_group": false,
+      "accounts": [
+        "photo-event"
+      ],
+      "attachment_count": 0,
+      "snippet": "2 recognized face clusters at Lisbon, PT.",
+      "body": "Photo ID: ph-lisbon-002\nCaptured: 2026-01-08T15:20:00Z\nLocation: Lisbon, PT\nClusters: Ben Chen (0.95), Clara Sato (0.91)"
+    },
+    {
+      "id": null,
+      "channel": "whatsapp",
+      "timestamp": "2026-01-08T10:22:34Z",
+      "subject": "Whatsapp message",
+      "from": "Ben Chen",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "c-9ea91b76e8",
+        "c-1bbf8eb652"
+      ],
+      "is_group": true,
+      "accounts": [
+        "whatsapp"
+      ],
+      "attachment_count": 0,
+      "snippet": "On my way up the hill, 4 minutes away.",
+      "body": "On my way up the hill, 4 minutes away."
+    },
+    {
+      "id": null,
+      "channel": "whatsapp",
+      "timestamp": "2026-01-08T10:21:10Z",
+      "subject": "Whatsapp message",
+      "from": "Alice Rivera",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "c-9ea91b76e8",
+        "c-1bbf8eb652"
+      ],
+      "is_group": true,
+      "accounts": [
+        "whatsapp"
+      ],
+      "attachment_count": 0,
+      "snippet": "Grabbed a corner table by the window near Chiado!",
+      "body": "Grabbed a corner table by the window near Chiado!"
+    },
+    {
+      "id": null,
+      "channel": "whatsapp",
+      "timestamp": "2026-01-08T10:18:45Z",
+      "subject": "Whatsapp message",
+      "from": "Elena Novak",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "c-9ea91b76e8",
+        "c-1bbf8eb652"
+      ],
+      "is_group": true,
+      "accounts": [
+        "whatsapp"
+      ],
+      "attachment_count": 0,
+      "snippet": "Thanks for sending the outline, Ben.",
+      "body": "Thanks for sending the outline, Ben."
+    },
+    {
+      "id": null,
+      "channel": "whatsapp",
+      "timestamp": "2026-01-08T10:16:02Z",
+      "subject": "Whatsapp message",
+      "from": "Clara Sato",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "c-9ea91b76e8",
+        "c-1bbf8eb652"
+      ],
+      "is_group": true,
+      "accounts": [
+        "whatsapp"
+      ],
+      "attachment_count": 1,
+      "snippet": "<Media omitted>",
+      "body": "<Media omitted>"
+    },
+    {
+      "id": null,
+      "channel": "whatsapp",
+      "timestamp": "2026-01-08T10:15:30Z",
+      "subject": "Whatsapp message",
+      "from": "Ben Chen",
+      "to": [],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "c-9ea91b76e8",
+        "c-1bbf8eb652"
+      ],
+      "is_group": true,
+      "accounts": [
+        "whatsapp"
+      ],
+      "attachment_count": 0,
+      "snippet": "Great catching up in Lisbon! Let me share the workshop notes later today.",
+      "body": "Great catching up in Lisbon! Let me share the workshop notes later today."
+    },
+    {
+      "id": "digest-001@example.net",
+      "channel": "email",
+      "timestamp": "2026-01-07T08:00:00Z",
+      "subject": "Your automated digest",
+      "from": "noreply@example.net",
+      "to": [
+        "alice@example.com"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-6e436ba8b8"
+      ],
+      "is_group": false,
+      "accounts": [],
+      "attachment_count": 0,
+      "snippet": "This automated notification should be filtered by default curation rules.",
+      "body": "This automated notification should be filtered by default curation rules."
+    },
+    {
+      "id": "msg-002@example.org",
+      "channel": "email",
+      "timestamp": "2026-01-06T14:22:00Z",
+      "subject": "Re: Coffee in Lisbon next week?",
+      "from": "ben@example.org",
+      "to": [
+        "alice@example.com",
+        "clara@example.net"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-ba3aa0f432",
+        "c-9ea91b76e8"
+      ],
+      "is_group": true,
+      "accounts": [],
+      "attachment_count": 0,
+      "snippet": "Tuesday works well! Copying Clara so we can coordinate after the workshop.",
+      "body": "Tuesday works well! Copying Clara so we can coordinate after the workshop."
+    },
+    {
+      "id": "msg-001@example.com",
+      "channel": "email",
+      "timestamp": "2026-01-05T09:15:00Z",
+      "subject": "Coffee in Lisbon next week?",
+      "from": "alice@example.com",
+      "to": [
+        "ben@example.org"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-9ea91b76e8"
+      ],
+      "is_group": false,
+      "accounts": [
+        "personal-archive"
+      ],
+      "attachment_count": 0,
+      "snippet": "Hi Ben, let us catch up near Baixa on Tuesday morning if you are in town.",
+      "body": "Hi Ben, let us catch up near Baixa on Tuesday morning if you are in town."
+    },
+    {
+      "id": "msg-arch-2025-01@example.com",
+      "channel": "email",
+      "timestamp": "2025-12-09T08:50:00Z",
+      "subject": "Architecture draft: idempotent mbox dedup",
+      "from": "david@example.com",
+      "to": [
+        "alice-work@example.org",
+        "ben@example.org"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-9ea91b76e8",
+        "c-d4e3f52c47"
+      ],
+      "is_group": true,
+      "accounts": [
+        "work-archive"
+      ],
+      "attachment_count": 1,
+      "snippet": "Hi Alice and Ben, Attached the schema diff showing Message-ID deduplication with SHA-256 fallback keys. I tested re-importing overlapping mbox backups without touching data/raw/ and got zero duplicate records across three passes. Let me kno",
+      "body": "Hi Alice and Ben,\n\nAttached the schema diff showing Message-ID deduplication with SHA-256 fallback keys.\nI tested re-importing overlapping mbox backups without touching data/raw/ and got\nzero duplicate records across three passes.\n\nLet me know if you want to review the provenance array shape on Friday.\n\nCheers,\nDavid"
+    },
+    {
+      "id": "msg-2025-elena-01@example.org",
+      "channel": "email",
+      "timestamp": "2025-11-20T15:30:00Z",
+      "subject": "Editing introductions for winter essay",
+      "from": "elena@example.org",
+      "to": [
+        "alice@example.com"
+      ],
+      "participant_ids": [
+        "person-alice",
+        "c-1bbf8eb652"
+      ],
+      "is_group": false,
+      "accounts": [
+        "personal-archive"
+      ],
+      "attachment_count": 0,
+      "snippet": "Dear Alice, Loved the structure of your opening notes for the local-first guide. I suggested two tighter transitions for section 2 so readers immediately understand why private overrides live outside git. Let us catch up again once your aut",
+      "body": "Dear Alice,\n\nLoved the structure of your opening notes for the local-first guide.\nI suggested two tighter transitions for section 2 so readers immediately\nunderstand why private overrides live outside git.\n\nLet us catch up again once your autumn travel slows down.\n\nWarmly,\nElena"
     }
   ]
 }

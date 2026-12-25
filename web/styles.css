@@ -117,6 +117,21 @@ code {
   background: var(--hover-bg);
 }
 
+.demo-unsaved-btn {
+  border: 1px solid #d97706;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-radius: 999px;
+  padding: 0.42rem 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.demo-unsaved-btn:hover {
+  filter: brightness(0.96);
+}
+
 .topbar {
   background: var(--surface);
   border-bottom: 1px solid var(--border);

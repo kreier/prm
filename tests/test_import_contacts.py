@@ -19,20 +19,20 @@ class TestImportContacts(unittest.TestCase):
 
             stats1 = ingest_contacts_directory(examples_dir, out_dir, manifest_path)
             self.assertEqual(stats1["files_processed"], 2)
-            self.assertEqual(stats1["total_unique_records"], 5)
+            self.assertEqual(stats1["total_unique_records"], 6)
 
             # Re-run must be a clean no-op
             stats2 = ingest_contacts_directory(examples_dir, out_dir, manifest_path)
             self.assertEqual(stats2["files_processed"], 0)
             self.assertEqual(stats2["files_skipped"], 2)
-            self.assertEqual(stats2["total_unique_records"], 5)
+            self.assertEqual(stats2["total_unique_records"], 6)
 
             rows = [
                 json.loads(line)
                 for line in (out_dir / "sources.jsonl").read_text(encoding="utf-8").splitlines()
                 if line.strip()
             ]
-            self.assertEqual(len(rows), 5)
+            self.assertEqual(len(rows), 6)
 
             clara_rows = [r for r in rows if r["display_name"] == "Clara Sato"]
             self.assertEqual(len(clara_rows), 2)
