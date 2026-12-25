@@ -59,11 +59,17 @@ python3 scripts/import_mbox.py \
 
 Re-run with the same or additional `.mbox` files to observe idempotent deduplication across overlapping backups.
 
-### 4. Run the Local Private Web UI (Upload & Import MBOX Including Extensionless Backups)
+### 4. Run the Local Private Web UI (Auto-Reloading Dev Mode)
 
 ```bash
-python3 scripts/serve_local.py --local
+# Ubuntu / macOS
+python3 scripts/serve_local.py --local --reload
+
+# Windows 11
+py scripts/serve_local.py --local --reload
 ```
+
+`--reload` watches `scripts/*.py` and restarts automatically when backend code changes (frontend edits under `web/` only need a browser refresh). Keep Python stdlib zero-dependency for now; Docker packaging and optional single-user login are tracked in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 Open `http://127.0.0.1:8080` (or forward port `8080` over SSH), go to **Imports & Rules**, optionally add an account label, and upload extensionless mbox files (e.g., Thunderbird `INBOX`/`Sent` archives) or click **Scan `data/raw/email/` & Rebuild**. It starts cleanly even before your first import.
 

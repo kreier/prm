@@ -58,11 +58,19 @@ class TestPhase1Pipeline(unittest.TestCase):
                 state_dir / "contacts-manifest.json",
             )
 
+            rules_dir = base / "rules"
+            rules_dir.mkdir(parents=True)
+            for name in ("ingestion", "curation", "contact_sync"):
+                (rules_dir / f"{name}.default.json").write_text(
+                    (REPO_ROOT / "rules" / f"{name}.default.json").read_text(encoding="utf-8"),
+                    encoding="utf-8",
+                )
+
             summary = build_curated(
                 parsed_dir=parsed_dir,
                 state_dir=state_dir,
                 out_dir=curated_dir,
-                rules_dir=REPO_ROOT / "rules",
+                rules_dir=rules_dir,
                 dataset_mode="synthetic_demo",
                 reference_date=datetime(2026, 2, 10, tzinfo=timezone.utc),
             )

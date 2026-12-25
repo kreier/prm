@@ -87,11 +87,18 @@ class TestPhase2SyncAndAudit(unittest.TestCase):
                 parsed_dir / "contacts",
                 state_dir / "contacts-manifest.json",
             )
+            rules_dir = base / "rules"
+            rules_dir.mkdir(parents=True)
+            for name in ("ingestion", "curation", "contact_sync"):
+                (rules_dir / f"{name}.default.json").write_text(
+                    (REPO_ROOT / "rules" / f"{name}.default.json").read_text(encoding="utf-8"),
+                    encoding="utf-8",
+                )
             build_curated(
                 parsed_dir=parsed_dir,
                 state_dir=state_dir,
                 out_dir=curated_dir,
-                rules_dir=REPO_ROOT / "rules",
+                rules_dir=rules_dir,
                 dataset_mode="local_private",
                 reference_date=datetime(2026, 2, 10, tzinfo=timezone.utc),
             )
@@ -103,7 +110,7 @@ class TestPhase2SyncAndAudit(unittest.TestCase):
             sync_dir = curated_dir / "sync"
 
             # Initial dry-run: Ben unchanged, Clara blocked by org conflict, Elena/David held back
-            report1 = export_dry_run_sync(master_path, sources_path, sync_dir, REPO_ROOT / "rules", "iphone")
+            report1 = export_dry_run_sync(master_path, sources_path, sync_dir, rules_dir, "iphone")
             self.assertEqual(report1["counts"]["unchanged"], 1)
             self.assertEqual(report1["counts"]["blocked_conflicts"], 1)
             self.assertEqual(report1["counts"]["to_add"], 0)
@@ -132,11 +139,11 @@ class TestPhase2SyncAndAudit(unittest.TestCase):
                 parsed_dir=parsed_dir,
                 state_dir=state_dir,
                 out_dir=curated_dir,
-                rules_dir=REPO_ROOT / "rules",
+                rules_dir=rules_dir,
                 dataset_mode="local_private",
                 reference_date=datetime(2026, 2, 10, tzinfo=timezone.utc),
             )
-            report2 = export_dry_run_sync(master_path, sources_path, sync_dir, REPO_ROOT / "rules", "iphone")
+            report2 = export_dry_run_sync(master_path, sources_path, sync_dir, rules_dir, "iphone")
             self.assertEqual(report2["counts"]["to_add"], 1)
             self.assertEqual(report2["to_add"][0]["display_name"], "Elena Novak")
 

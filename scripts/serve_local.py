@@ -14,11 +14,14 @@ import functools
 import hashlib
 import http.server
 import json
+import os
 import re
 import shutil
 import socketserver
+import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -36,7 +39,7 @@ from export_sync import export_dry_run_sync  # noqa: E402
 from import_mbox import ingest_mbox_directory, is_mbox_file  # noqa: E402
 from rules_loader import active_rule_summaries, load_identity_map, load_rule_set  # noqa: E402
 
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 VALID_STATUSES = {"discovered", "candidate", "curated", "ignored"}
 VALID_SYNC_TARGETS = {"iphone", "google", "carddav"}
 VALID_NAME_ORDERS = {"given_family", "family_given"}
@@ -364,10 +367,29 @@ def compute_workspace_stats(
             "total_bytes": sum(folders.values()),
         }
 
+    # Build two-level source breakdown: category -> origin -> stats
+    source_breakdown: dict[str, dict[str, dict[str, int]]] = {}
+    for c in contacts:
+        for det in c.get("source_details") or []:
+            cat = str(det.get("category") or "other")
+            orig = str(det.get("origin") or "unknown")
+            bucket = source_breakdown.setdefault(cat, {}).setdefault(
+                orig, {"contacts": 0, "interactions": 0}
+            )
+            bucket["contacts"] += 1
+            bucket["interactions"] += int(det.get("count") or 0)
+
     return {
         "mode": mode,
         "contacts": contact_stats,
         "channels": dict(sorted(sources_counter.items(), key=lambda kv: (-kv[1], kv[0]))),
+        "source_breakdown": {
+            cat: [
+                {"origin": orig, **vals}
+                for orig, vals in sorted(origins.items(), key=lambda kv: (-kv[1]["interactions"], -kv[1]["contacts"], kv[0]))
+            ]
+            for cat, origins in sorted(source_breakdown.items())
+        },
         "emails": email_stats,
         "storage": storage_stats,
         "top_contacts": [
@@ -975,6 +997,60 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
         self._send_json(404, {"error": "Unknown API endpoint"})
 
 
+class ReusableTCPServer(socketserver.TCPServer):
+    allow_reuse_address = True
+
+
+def _snapshot_py_mtimes(scripts_dir: Path) -> dict[str, float]:
+    snap: dict[str, float] = {}
+    for path in sorted(scripts_dir.glob("*.py")):
+        try:
+            snap[str(path)] = path.stat().st_mtime
+        except OSError:
+            continue
+    return snap
+
+
+def run_with_reload(child_args: list[str], scripts_dir: Path) -> int:
+    """Supervise serve_local.py and restart the child cleanly when any scripts/*.py changes."""
+    env = dict(os.environ)
+    env["PRM_RELOAD_WORKER"] = "1"
+    last_mtimes = _snapshot_py_mtimes(scripts_dir)
+
+    print(f"[reload] Watching {scripts_dir}/*.py for changes (Ctrl+C to stop).")
+    proc = subprocess.Popen([sys.executable, *child_args], env=env)
+    try:
+        while True:
+            time.sleep(0.5)
+            current = _snapshot_py_mtimes(scripts_dir)
+            if current != last_mtimes:
+                changed = [
+                    Path(k).name
+                    for k, v in current.items()
+                    if last_mtimes.get(k) != v
+                ]
+                last_mtimes = current
+                print(f"[reload] Change detected ({', '.join(changed) or 'files'}) — restarting server…")
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                proc = subprocess.Popen([sys.executable, *child_args], env=env)
+            elif proc.poll() is not None:
+                return proc.returncode or 0
+    except KeyboardInterrupt:
+        print("\n[reload] Stopping server…")
+        proc.terminate()
+        try:
+            proc.wait(timeout=3.0)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the PRM web UI on localhost.")
     parser.add_argument("--port", type=int, default=8080, help="Port on 127.0.0.1.")
@@ -984,12 +1060,21 @@ def main() -> int:
         help="Shorthand for --data-file data/curated/dataset.json (enables local curation & import).",
     )
     parser.add_argument(
+        "--reload",
+        action="store_true",
+        help="Auto-restart the backend whenever scripts/*.py changes (pure stdlib watcher).",
+    )
+    parser.add_argument(
         "--data-file",
         type=Path,
         default=Path("examples/curated/demo-dataset.json"),
         help="Path to dataset JSON (defaults to synthetic demo data).",
     )
     args = parser.parse_args()
+
+    if args.reload and os.environ.get("PRM_RELOAD_WORKER") != "1":
+        forwarded = [arg for arg in sys.argv if arg != "--reload"]
+        return run_with_reload(forwarded, SCRIPT_DIR)
 
     repo_root = Path.cwd()
     web_dir = repo_root / "web"
@@ -1006,7 +1091,7 @@ def main() -> int:
         rules_dir=repo_root / "rules",
     )
 
-    with socketserver.TCPServer(("127.0.0.1", args.port), handler) as httpd:
+    with ReusableTCPServer(("127.0.0.1", args.port), handler) as httpd:
         print(
             f"PRM UI running at http://127.0.0.1:{args.port} "
             f"(mode: {mode}, writable: {mode == 'local_private'})"

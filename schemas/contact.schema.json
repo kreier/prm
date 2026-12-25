@@ -61,6 +61,18 @@
       "minItems": 1,
       "items": { "type": "string" }
     },
+    "source_details": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["category", "origin", "count"],
+        "properties": {
+          "category": { "type": "string" },
+          "origin": { "type": "string" },
+          "count": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
     "last_interaction": { "type": "string" },
     "interaction_count": { "type": "integer", "minimum": 0 },
     "warmth": {

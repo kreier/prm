@@ -28,8 +28,17 @@
 - [x] Zalo export/bridge adapter (`scripts/import_messaging.py --platform zalo`)
 - [x] Photo metadata sidecar importer (`scripts/import_photos.py`) building coarse-location co-appearance graph edges
 
-## Phase 4 — Analytics & Richer UI (Planned)
+## Phase 4 — Analytics, Richer Sources & UI Polish (In Progress)
+- [x] Auto-reloading local dev server (`python3 scripts/serve_local.py --local --reload`) keeping Python stdlib zero-dependency until core workflows stabilize
+- [x] Detailed two-level source provenance (`category` → `origin`) and per-source statistics
+- [x] Topic-derived connection edges (cleaned shared email subjects connecting co-recipients)
 - [ ] Relationship warmth / decay scoring and reconnect nudges
 - [ ] Interactive force-directed network explorer & timeline filters
+- [ ] Additional source adapters: Synology Photos face-detection sidecars and WordPress blog post/comment exports
 - [ ] Optional XMP/Immich write-back exporter using canonical `photo_tag` (ADR-0009)
-- [ ] Optional evaluation of migrating `web/` to Vite + React + TypeScript if complexity warrants it
+
+## Phase 5 — Cross-Platform Distribution, Docker & Access Control (Planned)
+- [ ] `Dockerfile` + `docker-compose.yml` mounting `./data:/app/data` and `./rules/overrides:/app/rules/overrides` (non-root user, default `127.0.0.1:8080:8080`, WSL2 performance guidance for Windows 11)
+- [ ] Opt-in single-user login page using a one-way salted `hashlib.scrypt` password hash (never reversible encrypted passwords) stored in gitignored `data/state/auth.json` (`0600`), signed `HttpOnly; SameSite=Strict` session cookies, and failed-login rate limiting
+- [ ] Document pairing Docker auth with transport encryption (SSH tunnel, Tailscale/WireGuard, or Caddy/Traefik HTTPS)
+- [ ] Evaluate FastAPI + Uvicorn (backend) and/or Vite + TypeScript (frontend) via ADR only if API/UI complexity justifies added dependencies

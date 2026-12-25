@@ -4,6 +4,22 @@ All notable changes to `prm` (Personal Relationship Manager) are documented in t
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- **Auto-Reloading Local Dev Server** (`scripts/serve_local.py`):
+  - Added `--reload` zero-dependency stdlib file watcher that restarts the server automatically whenever `scripts/*.py` changes (works on both Ubuntu and Windows 11).
+  - Subclassed `ReusableTCPServer` with `allow_reuse_address = True` to avoid `Address already in use` errors on rapid restarts.
+- **Two-Level Source Provenance (`category` → `origin`)** (`schemas/contact.schema.json`, `scripts/build_curated.py`, `scripts/serve_local.py`, `web/`):
+  - Tracks per-contact `source_details[]` (`category`, `origin`, `count`) across email accounts, contact lists, messaging platforms, and photo event groups.
+  - Added **Detailed Origins (Category → Source)** breakdown to the **Statistics** tab via `/api/stats`.
+- **Topic-Derived Group Connections** (`schemas/relationship-edge.schema.json`, `scripts/build_curated.py`, `web/`):
+  - Adds `shared_count`, `via_group_count`, `source_origins[]`, and normalized `topics[]` (reply/forward prefixes stripped) to relationship edges so multi-recipient group emails surface the shared topics linking co-recipients.
+  - Displays group counts, `Topics:` chips, and `Sources:` origins inside **Relationship Graph → Selected Node Details**.
+- **Updated Roadmap & Cross-Platform Docs** (`docs/ROADMAP.md`, `README.md`):
+  - Documented Python stdlib retention, Windows 11 (`py`) quickstart with `--local --reload`, future Synology Photos & WordPress source adapters, and Phase 5 Docker Compose + opt-in single-user `hashlib.scrypt` auth roadmap.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added
@@ -73,5 +89,6 @@ Initial public release of `prm` — a local-first, privacy-hardened Personal Rel
 - Write and raw-data export endpoints are disabled (`403`) in `synthetic_demo` mode and on GitHub Pages.
 - Automated privacy scanning runs locally (`.githooks/pre-commit`) and in CI (`privacy-guard.yml`).
 
+[0.3.0]: https://github.com/kreier/prm/releases/tag/v0.3.0
 [0.2.0]: https://github.com/kreier/prm/releases/tag/v0.2.0
 [0.1.0]: https://github.com/kreier/prm/releases/tag/v0.1.0

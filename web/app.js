@@ -565,8 +565,10 @@ function renderGraphDetail() {
         return `
         <div class="item-box">
           <strong>↔ ${escapeHtml(nameById.get(otherId) || otherId)}</strong>
-          <div>${escapeHtml(e.label || "Shared interaction")}</div>
-          <div style="margin-top: 0.3rem;">${e.channels.map((ch) => `<span class="badge">${escapeHtml(ch)}</span>`).join("")}</div>
+          <div>${escapeHtml(e.label || "Shared interaction")}${e.via_group_count ? ` <span class="muted">(${escapeHtml(e.via_group_count)} group)</span>` : ""}</div>
+          <div style="margin-top: 0.3rem;">${(e.channels || []).map((ch) => `<span class="badge">${escapeHtml(ch)}</span>`).join("")}</div>
+          ${(e.topics || []).length ? `<div style="margin-top: 0.3rem;"><span class="muted">Topics:</span> ${e.topics.map((t) => `<span class="badge candidate">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+          ${(e.source_origins || []).length ? `<div style="margin-top: 0.25rem;" class="muted">Sources: ${escapeHtml(e.source_origins.join(", "))}</div>` : ""}
         </div>`;
       })
       .join("")}`;
@@ -1065,7 +1067,25 @@ async function renderStats() {
   );
 
   const channelEntries = Object.entries(stats.channels || {}).sort((a, b) => b[1] - a[1]);
-  document.getElementById("stats-channels").innerHTML = buildBarList(channelEntries);
+  const breakdown = stats.source_breakdown || {};
+  const breakdownHtml = Object.keys(breakdown).length
+    ? `<strong style="margin-top:0.65rem;display:block;">Detailed Origins (Category → Source)</strong>` +
+      Object.entries(breakdown)
+        .map(
+          ([cat, origins]) => `
+          <div class="item-box">
+            <strong>${escapeHtml(cat)}</strong>
+            <div style="margin-top:0.35rem;" class="stack">
+              ${buildBarList(
+                origins.map((o) => [`${o.origin} (${o.contacts} contacts)`, o.interactions]),
+                (v) => `${v} links`
+              )}
+            </div>
+          </div>`
+        )
+        .join("")
+    : "";
+  document.getElementById("stats-channels").innerHTML = buildBarList(channelEntries) + breakdownHtml;
 
   const yearsEl = document.getElementById("stats-years");
   const yearNote = document.getElementById("stats-timeline-note");

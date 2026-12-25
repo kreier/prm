@@ -18,6 +18,16 @@
       }
     },
     "label": { "type": "string" },
-    "last_seen": { "type": "string" }
+    "last_seen": { "type": "string" },
+    "shared_count": { "type": "integer", "minimum": 0 },
+    "via_group_count": { "type": "integer", "minimum": 0 },
+    "source_origins": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "topics": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
   }
 }

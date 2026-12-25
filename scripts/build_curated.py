@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import itertools
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -207,10 +208,25 @@ def consolidate_self_contacts(
         key = tuple(sorted((src, dst)))
         agg = edge_agg.setdefault(
             key,
-            {"weight": 0.0, "channels": set(), "last_seen": "", "label": e.get("label", "")},
+            {
+                "weight": 0.0,
+                "channels": set(),
+                "last_seen": "",
+                "label": e.get("label", ""),
+                "shared_count": 0,
+                "via_group_count": 0,
+                "source_origins": set(),
+                "topics": [],
+            },
         )
         agg["weight"] = max(agg["weight"], float(e.get("weight") or 0.0))
         agg["channels"].update(e.get("channels") or [])
+        agg["shared_count"] += int(e.get("shared_count") or 0)
+        agg["via_group_count"] += int(e.get("via_group_count") or 0)
+        agg["source_origins"].update(e.get("source_origins") or [])
+        for t in e.get("topics") or []:
+            if t not in agg["topics"] and len(agg["topics"]) < 5:
+                agg["topics"].append(t)
         if (e.get("last_seen") or "") > agg["last_seen"]:
             agg["last_seen"] = e.get("last_seen") or ""
 
@@ -222,10 +238,28 @@ def consolidate_self_contacts(
             "channels": sorted(v["channels"]),
             "label": v["label"],
             "last_seen": v["last_seen"],
+            "shared_count": v["shared_count"],
+            "via_group_count": v["via_group_count"],
+            "source_origins": sorted(v["source_origins"]),
+            "topics": v["topics"],
         }
         for k, v in sorted(edge_agg.items())
     ]
     return out_contacts, out_edges
+
+
+TOPIC_PREFIX_RE = re.compile(r"^(?:re|fwd|fw|aw|wg)\s*:\s*", re.IGNORECASE)
+
+
+def normalize_topic(raw_subject: str) -> str:
+    """Strip reply/forward prefixes and normalize whitespace for topic extraction."""
+    cleaned = " ".join((raw_subject or "").split()).strip()
+    while cleaned:
+        updated = TOPIC_PREFIX_RE.sub("", cleaned).strip()
+        if updated == cleaned:
+            break
+        cleaned = updated
+    return cleaned[:80]
 
 
 def is_noise_email(addr: str, noise_prefixes: set[str]) -> bool:
@@ -670,9 +704,21 @@ def resolve_contacts(
             return name_to_contact_id[low]
         return None
 
-    # Build weighted co-participant edges from email + messaging (skip ignored noise senders)
+    # Build detailed provenance (category -> origin) and multi-channel co-participant edges
     ignored_ids = {c["id"] for c in contacts if c["status"] == "ignored"}
     pair_counts: dict[tuple[str, str], dict[str, Any]] = {}
+    contact_source_details: dict[str, dict[tuple[str, str], int]] = {}
+
+    def record_source_detail(cid: str, category: str, origin: str, count: int = 1) -> None:
+        bucket = contact_source_details.setdefault(cid, {})
+        key = (category, origin)
+        bucket[key] = bucket.get(key, 0) + count
+
+    # Seed contact-source origins already present on curated records
+    for c in contacts:
+        for src in c.get("sources") or []:
+            if src in {"iphone_vcard", "google_csv", "vcard", "csv"}:
+                record_source_detail(c["id"], "contacts", src, 1)
 
     for msg in messages:
         channel = msg.get("channel", "email")
@@ -686,8 +732,23 @@ def resolve_contacts(
             if cid and cid not in ignored_ids:
                 matched_ids.add(cid)
 
-        # Update contact interaction stats & source provenance for non-email messaging channels
-        if channel != "email":
+        # Determine detailed source origin(s) for provenance & edge tracing
+        msg_origins: list[tuple[str, str]] = []
+        if channel == "email":
+            seen_acct: set[str] = set()
+            for s in msg.get("sources") or []:
+                acct = str(s.get("account") or "").strip() or "unlabeled"
+                if acct not in seen_acct:
+                    seen_acct.add(acct)
+                    msg_origins.append(("email", acct))
+            if not msg_origins:
+                msg_origins.append(("email", "unlabeled"))
+            for cid in matched_ids:
+                for cat, orig in msg_origins:
+                    record_source_detail(cid, cat, orig, 1)
+        else:
+            cat = "messaging" if channel in {"whatsapp", "viber", "zalo"} else channel
+            msg_origins.append((cat, channel))
             for cid in matched_ids:
                 contact = contact_by_id[cid]
                 if channel not in contact["sources"]:
@@ -696,18 +757,39 @@ def resolve_contacts(
                 if ts and ts[:10] > (contact.get("last_interaction") or ""):
                     contact["last_interaction"] = ts[:10]
                     contact["warmth"] = compute_warmth(ts, ref_dt, high_days, medium_days)
+                record_source_detail(cid, cat, channel, 1)
+
+        topic = normalize_topic(msg.get("subject", "")) if channel == "email" else ""
+        is_group = len(matched_ids) >= 3
+        origin_tags = [f"{cat}:{orig}" for cat, orig in msg_origins]
 
         for a, b in itertools.combinations(sorted(matched_ids), 2):
             key = (a, b)
-            entry = pair_counts.setdefault(key, {"count": 0, "channels": set(), "last_seen": ""})
+            entry = pair_counts.setdefault(
+                key,
+                {
+                    "count": 0,
+                    "via_group_count": 0,
+                    "channels": set(),
+                    "source_origins": set(),
+                    "topics": [],
+                    "last_seen": "",
+                },
+            )
             entry["count"] += 1
+            if is_group:
+                entry["via_group_count"] += 1
             entry["channels"].add(channel)
+            entry["source_origins"].update(origin_tags)
+            if topic and topic not in entry["topics"] and len(entry["topics"]) < 5:
+                entry["topics"].append(topic)
             if ts > entry["last_seen"]:
                 entry["last_seen"] = ts
 
     # Add photo co-appearance signals and edges
     for event in photo_events or []:
         ts = event.get("captured_at") or ""
+        photo_origin = str(event.get("event_group") or "photo_sidecar").strip()
         matched_ids: set[str] = set()
         for pc in event.get("person_clusters") or []:
             cid = None
@@ -725,14 +807,40 @@ def resolve_contacts(
                 if ts and ts[:10] > (contact.get("last_interaction") or ""):
                     contact["last_interaction"] = ts[:10]
                     contact["warmth"] = compute_warmth(ts, ref_dt, high_days, medium_days)
+                record_source_detail(cid, "photos", photo_origin, 1)
 
+        is_group = len(matched_ids) >= 3
         for a, b in itertools.combinations(sorted(matched_ids), 2):
             key = (a, b)
-            entry = pair_counts.setdefault(key, {"count": 0, "channels": set(), "last_seen": ""})
+            entry = pair_counts.setdefault(
+                key,
+                {
+                    "count": 0,
+                    "via_group_count": 0,
+                    "channels": set(),
+                    "source_origins": set(),
+                    "topics": [],
+                    "last_seen": "",
+                },
+            )
             entry["count"] += 1
+            if is_group:
+                entry["via_group_count"] += 1
             entry["channels"].add("photo")
+            entry["source_origins"].add(f"photos:{photo_origin}")
+            if event.get("event_group"):
+                grp_topic = str(event["event_group"]).strip()[:80]
+                if grp_topic not in entry["topics"] and len(entry["topics"]) < 5:
+                    entry["topics"].append(grp_topic)
             if ts > entry["last_seen"]:
                 entry["last_seen"] = ts
+
+    for c in contacts:
+        details_map = contact_source_details.get(c["id"], {})
+        c["source_details"] = [
+            {"category": cat, "origin": orig, "count": cnt}
+            for (cat, orig), cnt in sorted(details_map.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1]))
+        ]
 
     contacts.sort(key=lambda c: (c["status"] == "ignored", -c["interaction_count"], c["display_name"].lower()))
 
@@ -748,6 +856,10 @@ def resolve_contacts(
                 "channels": sorted(info["channels"]),
                 "label": f"{info['count']} shared interaction{'s' if info['count'] != 1 else ''}",
                 "last_seen": info["last_seen"][:10] if info["last_seen"] else "",
+                "shared_count": info["count"],
+                "via_group_count": info["via_group_count"],
+                "source_origins": sorted(info["source_origins"]),
+                "topics": info["topics"],
             }
         )
 

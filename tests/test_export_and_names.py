@@ -8,12 +8,18 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from build_curated import build_curated, consolidate_self_contacts  # noqa: E402
+from build_curated import (  # noqa: E402
+    build_curated,
+    consolidate_self_contacts,
+    normalize_topic,
+)
 from build_index import build_sqlite_index, search_contacts  # noqa: E402
 from export_data import export_contacts_payload, export_emails_payload  # noqa: E402
 from export_sync import render_vcard  # noqa: E402
 from import_mbox import ingest_mbox_directory  # noqa: E402
 from serve_local import (  # noqa: E402
+    ReusableTCPServer,
+    _snapshot_py_mtimes,
     apply_contact_curation_update,
     compute_workspace_stats,
     merge_contacts_in_identity_map,
@@ -42,11 +48,18 @@ class TestExportAndNames(unittest.TestCase):
             curated_dir = base / "curated"
 
             ingest_mbox_directory(base / "raw", parsed_dir / "email", state_dir / "email-manifest.json")
+            rules_dir = base / "rules"
+            rules_dir.mkdir(parents=True)
+            for name in ("ingestion", "curation", "contact_sync"):
+                (rules_dir / f"{name}.default.json").write_text(
+                    (REPO_ROOT / "rules" / f"{name}.default.json").read_text(encoding="utf-8"),
+                    encoding="utf-8",
+                )
             build_curated(
                 parsed_dir=parsed_dir,
                 state_dir=state_dir,
                 out_dir=curated_dir,
-                rules_dir=REPO_ROOT / "rules",
+                rules_dir=rules_dir,
                 dataset_mode="local_private",
                 reference_date=datetime(2026, 2, 10, tzinfo=timezone.utc),
             )
@@ -75,6 +88,13 @@ class TestExportAndNames(unittest.TestCase):
     def test_structured_name_aliases_and_is_self_persist_across_rebuild(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
+            rules_dir = base / "rules"
+            rules_dir.mkdir(parents=True)
+            for name in ("ingestion", "curation", "contact_sync"):
+                (rules_dir / f"{name}.default.json").write_text(
+                    (REPO_ROOT / "rules" / f"{name}.default.json").read_text(encoding="utf-8"),
+                    encoding="utf-8",
+                )
             parsed_dir = base / "data" / "parsed"
             state_dir = base / "data" / "state"
             curated_dir = base / "data" / "curated"
@@ -90,7 +110,7 @@ class TestExportAndNames(unittest.TestCase):
                 parsed_dir=parsed_dir,
                 state_dir=state_dir,
                 out_dir=curated_dir,
-                rules_dir=REPO_ROOT / "rules",
+                rules_dir=rules_dir,
                 dataset_mode="local_private",
                 reference_date=datetime(2026, 2, 10, tzinfo=timezone.utc),
             )
@@ -122,7 +142,7 @@ class TestExportAndNames(unittest.TestCase):
                 parsed_dir=parsed_dir,
                 state_dir=state_dir,
                 out_dir=curated_dir,
-                rules_dir=REPO_ROOT / "rules",
+                rules_dir=rules_dir,
                 dataset_mode="local_private",
                 reference_date=datetime(2026, 2, 10, tzinfo=timezone.utc),
             )
@@ -311,6 +331,65 @@ class TestExportAndNames(unittest.TestCase):
             conflict_fields = {cf["field"] for cf in me["conflicts"]}
             self.assertIn("display_name", conflict_fields)
             self.assertIn("given_name", conflict_fields)
+
+    def test_group_email_topics_source_details_and_reload_helpers(self):
+        self.assertEqual(normalize_topic("Re: Fwd: AW: Kyoto Trip Planning"), "Kyoto Trip Planning")
+        self.assertTrue(ReusableTCPServer.allow_reuse_address)
+        self.assertTrue(len(_snapshot_py_mtimes(REPO_ROOT / "scripts")) > 0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            raw_dir = base / "data" / "raw" / "email" / "legacy-group"
+            raw_dir.mkdir(parents=True)
+            (raw_dir / "INBOX").write_text(
+                "From alice@example.com Mon Mar 02 09:00:00 2026\n"
+                "From: Alice <alice@example.com>\n"
+                "To: ben@example.org, clara@example.net, david@example.com, elena@example.org, felix@example.net\n"
+                "Subject: Re: Annual Design Retreat\n"
+                "Date: Mon, 02 Mar 2026 09:00:00 +0000\n"
+                "Message-ID: <group-1@example.com>\n\n"
+                "Sharing the itinerary with everyone.\n",
+                encoding="utf-8",
+            )
+            parsed_dir = base / "data" / "parsed"
+            state_dir = base / "data" / "state"
+            curated_dir = base / "data" / "curated"
+
+            rules_dir = base / "rules"
+            rules_dir.mkdir(parents=True)
+            for name in ("ingestion", "curation", "contact_sync"):
+                (rules_dir / f"{name}.default.json").write_text(
+                    (REPO_ROOT / "rules" / f"{name}.default.json").read_text(encoding="utf-8"),
+                    encoding="utf-8",
+                )
+            ingest_mbox_directory(base / "data" / "raw" / "email", parsed_dir / "email", state_dir / "email-manifest.json")
+            build_curated(
+                parsed_dir=parsed_dir,
+                state_dir=state_dir,
+                out_dir=curated_dir,
+                rules_dir=rules_dir,
+                dataset_mode="local_private",
+                reference_date=datetime(2026, 3, 10, tzinfo=timezone.utc),
+            )
+
+            dataset = json.loads((curated_dir / "dataset.json").read_text(encoding="utf-8"))
+            # 6 participants (sender + 5 recipients) -> C(6, 2) = 15 edges
+            self.assertEqual(len(dataset["edges"]), 15)
+            for edge in dataset["edges"]:
+                self.assertEqual(edge["via_group_count"], 1)
+                self.assertIn("Annual Design Retreat", edge["topics"])
+                self.assertIn("email:legacy-group", edge["source_origins"])
+
+            # Every contact carries detailed category -> origin provenance
+            for c in dataset["contacts"]:
+                self.assertTrue(
+                    any(d["category"] == "email" and d["origin"] == "legacy-group" for d in c["source_details"])
+                )
+
+            stats = compute_workspace_stats(dataset, base, "local_private")
+            self.assertIn("email", stats["source_breakdown"])
+            self.assertEqual(stats["source_breakdown"]["email"][0]["origin"], "legacy-group")
+            self.assertEqual(stats["source_breakdown"]["email"][0]["contacts"], 6)
 
 
 if __name__ == "__main__":

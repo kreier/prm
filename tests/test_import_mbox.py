@@ -159,9 +159,16 @@ class TestImportMbox(unittest.TestCase):
             self.assertNotEqual(saved2, saved1)
             self.assertTrue(saved1.exists())
 
+            rules_dir = repo_root / "rules"
+            rules_dir.mkdir(parents=True)
+            for name in ("ingestion", "curation", "contact_sync"):
+                (rules_dir / f"{name}.default.json").write_text(
+                    (REPO_ROOT / "rules" / f"{name}.default.json").read_text(encoding="utf-8"),
+                    encoding="utf-8",
+                )
             res = run_mbox_import_and_rebuild(
                 repo_root=repo_root,
-                rules_dir=REPO_ROOT / "rules",
+                rules_dir=rules_dir,
                 data_file=data_file,
                 account="old@example.com",
             )
@@ -173,7 +180,7 @@ class TestImportMbox(unittest.TestCase):
             self.assertEqual(dataset["summary"]["unique_messages"], 5)
             self.assertTrue(all(r.get("account") == "old@example.com" for r in dataset["ingestion_runs"]))
 
-            empty = empty_local_dataset(REPO_ROOT / "rules")
+            empty = empty_local_dataset(rules_dir)
             self.assertEqual(empty["dataset_mode"], "local_private")
             self.assertEqual(empty["summary"]["unique_messages"], 0)
 
