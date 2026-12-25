@@ -1,0 +1,35 @@
+From alice@example.com Mon Jan 05 09:15:00 2026
+From: Alice Rivera <alice@example.com>
+To: Ben Chen <ben@example.org>
+Subject: Coffee in Lisbon next week?
+Date: Mon, 05 Jan 2026 09:15:00 +0000
+Message-ID: <msg-001@example.com>
+
+Hi Ben, let us catch up near Baixa on Tuesday morning if you are in town.
+
+From ben@example.org Tue Jan 06 14:22:00 2026
+From: Ben Chen <ben@example.org>
+To: Alice Rivera <alice@example.com>
+Cc: Clara Sato <clara@example.net>
+Subject: Re: Coffee in Lisbon next week?
+Date: Tue, 06 Jan 2026 14:22:00 +0000
+Message-ID: <msg-002@example.org>
+
+Tuesday works well! Copying Clara so we can coordinate after the workshop.
+
+From clara@example.net Mon Feb 02 18:40:00 2026
+From: Clara Sato <clara@example.net>
+To: Alice Rivera <alice@example.com>, David Park <david@example.com>
+Subject: Shared album metadata from Kyoto trip
+Date: Mon, 02 Feb 2026 18:40:00 +0000
+Message-ID: <msg-003@example.net>
+
+Attached the sidecar summary with timestamps and coarse locations from the trip.
+
+From david@example.com Wed Feb 04 10:05:00 2026
+From: David Park <david@example.com>
+To: Alice Rivera <alice@example.com>
+Subject: Quick phone update
+Date: Wed, 04 Feb 2026 10:05:00 +0000
+
+Hey Alice, I switched to +1-555-0142 for travel this quarter.

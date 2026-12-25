@@ -1,0 +1,43 @@
+name: Privacy Guard
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  privacy-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Enforce zero personal data in tracked files
+        run: python3 scripts/check_privacy.py
+
+      - name: Verify private data directories contain only placeholders
+        run: |
+          python3 - <<'EOF'
+          import pathlib, sys
+          allowed = {"README.md", ".gitkeep"}
+          bad = []
+          for base in ("data", "rules/overrides"):
+              root = pathlib.Path(base)
+              if not root.exists():
+                  continue
+              for p in root.rglob("*"):
+                  if p.is_file() and p.name not in allowed:
+                      bad.append(str(p))
+          if bad:
+              print("Unexpected files inside private directories:", bad, file=sys.stderr)
+              sys.exit(1)
+          print("Private directory boundary check passed.")
+          EOF

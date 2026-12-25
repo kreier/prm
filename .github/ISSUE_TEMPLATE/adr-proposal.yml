@@ -1,0 +1,26 @@
+name: ADR Proposal
+description: Propose a new Architecture Decision Record or supersede an existing one.
+title: "[ADR]: "
+labels: ["adr"]
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What problem or early-stage decision needs to be recorded?
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options Considered
+      description: List alternatives and key trade-offs.
+    validations:
+      required: true
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Recommended Option
+      description: Which option do you recommend and why?
+    validations:
+      required: true

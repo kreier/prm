@@ -1,0 +1,28 @@
+From alice@example.com Mon Jan 05 09:15:00 2026
+From: Alice Rivera <alice@example.com>
+To: Ben Chen <ben@example.org>
+Subject: Coffee in Lisbon next week?
+Date: Mon, 05 Jan 2026 09:15:00 +0000
+Message-ID: <msg-001@example.com>
+
+Hi Ben, let us catch up near Baixa on Tuesday morning if you are in town.
+
+From ben@example.org Tue Jan 06 14:22:00 2026
+From: Ben Chen <ben@example.org>
+To: Alice Rivera <alice@example.com>
+Cc: Clara Sato <clara@example.net>
+Subject: Re: Coffee in Lisbon next week?
+Date: Tue, 06 Jan 2026 14:22:00 +0000
+Message-ID: <msg-002@example.org>
+
+Tuesday works well! Copying Clara so we can coordinate after the workshop.
+
+From noreply@example.net Wed Jan 07 08:00:00 2026
+From: Weekly Digest <noreply@example.net>
+To: Alice Rivera <alice@example.com>
+Subject: Your automated digest
+Date: Wed, 07 Jan 2026 08:00:00 +0000
+Message-ID: <digest-001@example.net>
+List-Unsubscribe: <mailto:unsubscribe@example.net>
+
+This automated notification should be filtered by default curation rules.

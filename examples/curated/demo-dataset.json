@@ -1,0 +1,290 @@
+{
+  "dataset_mode": "synthetic_demo",
+  "generated_at": "2026-12-25T06:00:00Z",
+  "notice": "100% synthetic example data using RFC 2606 domains and fictional +1-555-01xx phone numbers.",
+  "summary": {
+    "contacts_total": 8,
+    "curated_count": 4,
+    "iphone_synced_count": 2,
+    "candidate_count": 2,
+    "conflict_count": 2,
+    "ignored_noise_count": 1,
+    "unique_messages": 148,
+    "photo_events": 19,
+    "backups_ingested": 3
+  },
+  "contacts": [
+    {
+      "id": "c-ben",
+      "display_name": "Ben Chen",
+      "status": "curated",
+      "emails": ["ben@example.org", "b.chen@example.com"],
+      "phones": ["+1-555-0114"],
+      "organization": "Northwind Studio",
+      "role": "Product Architect",
+      "location": "Lisbon, PT",
+      "tags": ["friend", "design", "travel"],
+      "sync_targets": ["iphone"],
+      "sources": ["iphone_vcard", "email_mbox", "whatsapp", "photos"],
+      "last_interaction": "2026-12-18",
+      "interaction_count": 46,
+      "warmth": "high",
+      "conflicts": []
+    },
+    {
+      "id": "c-clara",
+      "display_name": "Clara Sato",
+      "status": "curated",
+      "emails": ["clara@example.net"],
+      "phones": ["+1-555-0128"],
+      "organization": "Pacific Labs",
+      "role": "Photographer",
+      "location": "Kyoto, JP",
+      "tags": ["friend", "photography"],
+      "sync_targets": ["iphone"],
+      "sources": ["iphone_vcard", "email_mbox", "zalo", "photos"],
+      "last_interaction": "2026-12-12",
+      "interaction_count": 39,
+      "warmth": "high",
+      "conflicts": [
+        {
+          "field": "organization",
+          "message": "iPhone vCard says 'Kyoto Collective', recent email signature says 'Pacific Labs'.",
+          "values": ["Kyoto Collective", "Pacific Labs"]
+        }
+      ]
+    },
+    {
+      "id": "c-david",
+      "display_name": "David Park",
+      "status": "curated",
+      "emails": ["david@example.com"],
+      "phones": ["+1-555-0142", "+1-555-0199"],
+      "organization": "Harbor Systems",
+      "role": "Systems Engineer",
+      "location": "Seoul, KR",
+      "tags": ["colleague", "travel"],
+      "sync_targets": [],
+      "sources": ["google_csv", "email_mbox", "viber", "photos"],
+      "last_interaction": "2026-11-04",
+      "interaction_count": 28,
+      "warmth": "medium",
+      "conflicts": [
+        {
+          "field": "phones",
+          "message": "Two active phone numbers detected across Google CSV and recent email.",
+          "values": ["+1-555-0142", "+1-555-0199"]
+        }
+      ]
+    },
+    {
+      "id": "c-elena",
+      "display_name": "Elena Novak",
+      "status": "curated",
+      "emails": ["elena@example.org"],
+      "phones": ["+1-555-0163"],
+      "organization": "Danube Press",
+      "role": "Editor",
+      "location": "Vienna, AT",
+      "tags": ["mentor", "writing"],
+      "sync_targets": [],
+      "sources": ["google_csv", "email_mbox", "whatsapp"],
+      "last_interaction": "2026-08-21",
+      "interaction_count": 17,
+      "warmth": "low",
+      "conflicts": []
+    },
+    {
+      "id": "c-felix",
+      "display_name": "Felix Meyer",
+      "status": "candidate",
+      "emails": ["felix@example.net"],
+      "phones": [],
+      "organization": "Alpine Workshop",
+      "role": "Speaker",
+      "location": "Zurich, CH",
+      "tags": ["conference"],
+      "sync_targets": [],
+      "sources": ["email_mbox"],
+      "last_interaction": "2026-12-03",
+      "interaction_count": 4,
+      "warmth": "high",
+      "conflicts": []
+    },
+    {
+      "id": "c-hana",
+      "display_name": "Hana Tran",
+      "status": "candidate",
+      "emails": ["hana@example.com"],
+      "phones": ["+1-555-0177"],
+      "organization": "Saigon Roasters",
+      "role": "Community Host",
+      "location": "Ho Chi Minh City, VN",
+      "tags": ["community"],
+      "sync_targets": [],
+      "sources": ["zalo", "photos"],
+      "last_interaction": "2026-11-27",
+      "interaction_count": 9,
+      "warmth": "medium",
+      "conflicts": []
+    },
+    {
+      "id": "c-omar",
+      "display_name": "Omar Haddad",
+      "status": "discovered",
+      "emails": ["omar@example.org"],
+      "phones": [],
+      "organization": "Unknown",
+      "role": "CC participant",
+      "location": "Unknown",
+      "tags": ["mbox-only"],
+      "sync_targets": [],
+      "sources": ["email_mbox"],
+      "last_interaction": "2026-10-14",
+      "interaction_count": 1,
+      "warmth": "low",
+      "conflicts": []
+    },
+    {
+      "id": "c-digest",
+      "display_name": "Weekly Digest (noreply)",
+      "status": "ignored",
+      "emails": ["noreply@example.net"],
+      "phones": [],
+      "organization": "Automated Sender",
+      "role": "Filtered by rule",
+      "location": "N/A",
+      "tags": ["auto-filtered"],
+      "sync_targets": [],
+      "sources": ["email_mbox"],
+      "last_interaction": "2026-12-20",
+      "interaction_count": 12,
+      "warmth": "low",
+      "conflicts": []
+    }
+  ],
+  "edges": [
+    {
+      "source": "c-ben",
+      "target": "c-clara",
+      "weight": 0.92,
+      "channels": ["email", "photo", "whatsapp"],
+      "label": "Lisbon workshop + 7 shared photos",
+      "last_seen": "2026-12-12"
+    },
+    {
+      "source": "c-clara",
+      "target": "c-david",
+      "weight": 0.78,
+      "channels": ["email", "photo"],
+      "label": "Kyoto trip (5 shared photos)",
+      "last_seen": "2026-11-02"
+    },
+    {
+      "source": "c-ben",
+      "target": "c-david",
+      "weight": 0.56,
+      "channels": ["email", "viber"],
+      "label": "Design review thread",
+      "last_seen": "2026-10-19"
+    },
+    {
+      "source": "c-clara",
+      "target": "c-hana",
+      "weight": 0.69,
+      "channels": ["zalo", "photo"],
+      "label": "Coffee meetup (4 shared photos)",
+      "last_seen": "2026-11-27"
+    },
+    {
+      "source": "c-ben",
+      "target": "c-elena",
+      "weight": 0.48,
+      "channels": ["email"],
+      "label": "Editing introductions",
+      "last_seen": "2026-08-21"
+    },
+    {
+      "source": "c-ben",
+      "target": "c-felix",
+      "weight": 0.35,
+      "channels": ["email"],
+      "label": "Alpine Workshop panel",
+      "last_seen": "2026-12-03"
+    },
+    {
+      "source": "c-david",
+      "target": "c-hana",
+      "weight": 0.41,
+      "channels": ["photo", "zalo"],
+      "label": "Travel photo cluster",
+      "last_seen": "2026-11-27"
+    }
+  ],
+  "ingestion_runs": [
+    {
+      "file": "sample-archive-1.mbox",
+      "channel": "email",
+      "messages_seen": 3,
+      "new_unique_added": 3,
+      "duplicates_merged": 0,
+      "status": "ingested"
+    },
+    {
+      "file": "sample-archive-2.mbox",
+      "channel": "email",
+      "messages_seen": 4,
+      "new_unique_added": 2,
+      "duplicates_merged": 2,
+      "status": "deduplicated"
+    },
+    {
+      "file": "sample-photos-sidecar.json",
+      "channel": "photo",
+      "messages_seen": 19,
+      "new_unique_added": 19,
+      "duplicates_merged": 0,
+      "status": "ingested"
+    }
+  ],
+  "photo_events": [
+    {
+      "photo_id": "ph-001",
+      "captured_at": "2026-11-02T10:20:00Z",
+      "location": { "label": "Kyoto, JP (coarse)", "geohash": "xn0x6" },
+      "person_clusters": [
+        { "cluster_id": "cl-02", "contact_id": "c-clara", "confidence": 0.96 },
+        { "cluster_id": "cl-03", "contact_id": "c-david", "confidence": 0.91 }
+      ],
+      "event_group": "kyoto-autumn-2026"
+    },
+    {
+      "photo_id": "ph-002",
+      "captured_at": "2026-11-27T08:15:00Z",
+      "location": { "label": "Ho Chi Minh City, VN (coarse)", "geohash": "w3gv4" },
+      "person_clusters": [
+        { "cluster_id": "cl-02", "contact_id": "c-clara", "confidence": 0.94 },
+        { "cluster_id": "cl-06", "contact_id": "c-hana", "confidence": 0.89 },
+        { "cluster_id": "cl-03", "contact_id": "c-david", "confidence": 0.87 }
+      ],
+      "event_group": "saigon-coffee-2026"
+    }
+  ],
+  "active_rules": [
+    {
+      "file": "rules/ingestion.default.json",
+      "scope": "committed default",
+      "summary": "Message-ID primary dedup + SHA-256 fallback; snippet-only by default; no raw photos."
+    },
+    {
+      "file": "rules/curation.default.json",
+      "scope": "committed default",
+      "summary": "Filter noreply@/bulk headers; auto-merge exact email/E.164 only; never auto-merge fuzzy names."
+    },
+    {
+      "file": "rules/contact_sync.default.json",
+      "scope": "committed default",
+      "summary": "iPhone sync is opt-in dry-run vCard only; never push discovered MBOX senders automatically."
+    }
+  ]
+}

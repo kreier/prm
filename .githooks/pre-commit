@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Local pre-commit privacy guard for prm.
+# Enable with: git config core.hooksPath .githooks
+if command -v python3 >/dev/null 2>&1; then
+  python3 scripts/check_privacy.py --staged
+else
+  echo "Warning: python3 not found; skipping privacy check." >&2
+fi

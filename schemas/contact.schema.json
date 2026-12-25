@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/prm/schemas/contact.schema.json",
+  "title": "PRM Contact",
+  "description": "Canonical master contact record with lifecycle state, provenance, conflicts, and selective sync targets.",
+  "type": "object",
+  "required": [
+    "id",
+    "display_name",
+    "status",
+    "emails",
+    "phones",
+    "sync_targets",
+    "sources"
+  ],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "display_name": { "type": "string", "minLength": 1 },
+    "status": {
+      "type": "string",
+      "enum": ["discovered", "candidate", "curated", "ignored"]
+    },
+    "emails": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "phones": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "organization": { "type": "string" },
+    "role": { "type": "string" },
+    "location": { "type": "string" },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "sync_targets": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["iphone", "google", "carddav"]
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" }
+    },
+    "last_interaction": { "type": "string" },
+    "interaction_count": { "type": "integer", "minimum": 0 },
+    "warmth": {
+      "type": "string",
+      "enum": ["high", "medium", "low"]
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["field", "message"],
+        "properties": {
+          "field": { "type": "string" },
+          "message": { "type": "string" },
+          "values": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

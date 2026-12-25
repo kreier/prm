@@ -1,0 +1,33 @@
+name: Importer Request
+description: Request or specify a new data source importer (e.g., WhatsApp, Zalo, Viber, vCard, photo sidecar).
+title: "[Importer]: "
+labels: ["importer"]
+body:
+  - type: input
+    id: source
+    attributes:
+      label: Data Source / Platform
+      placeholder: e.g., WhatsApp, Zalo, Viber, Immich, Apple Contacts
+    validations:
+      required: true
+  - type: textarea
+    id: format
+    attributes:
+      label: Export Format
+      description: Describe the file format without pasting any real personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: dedup
+    attributes:
+      label: Incremental Backup & Deduplication Keys
+      description: How should overlapping backups be deduplicated?
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy Check
+      options:
+        - label: I confirm this issue contains zero real personal data (only synthetic examples if any).
+          required: true

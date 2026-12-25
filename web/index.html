@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PRM — Personal Relationship Manager</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">P</div>
+        <div>
+          <h1>Personal Relationship Manager</h1>
+          <p class="subtitle">Local-first CRM for email, photos, contacts, and messaging</p>
+        </div>
+      </div>
+      <div id="mode-banner" class="mode-banner demo">
+        Loading dataset…
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="PRM views">
+      <button class="tab active" data-view="overview" role="tab" aria-selected="true">Overview</button>
+      <button class="tab" data-view="contacts" role="tab" aria-selected="false">Contacts &amp; Sync</button>
+      <button class="tab" data-view="graph" role="tab" aria-selected="false">Relationship Graph</button>
+      <button class="tab" data-view="imports" role="tab" aria-selected="false">Imports &amp; Rules</button>
+    </nav>
+
+    <main class="container">
+      <section id="view-overview" class="view active" role="tabpanel">
+        <div id="kpi-grid" class="kpi-grid"></div>
+        <div class="two-col">
+          <div class="card">
+            <h2>Conflicts &amp; Mistakes Queue</h2>
+            <p class="muted">Detected cross-source mismatches before syncing to external devices.</p>
+            <div id="overview-conflicts" class="stack"></div>
+          </div>
+          <div class="card">
+            <h2>Selective iPhone Sync Policy</h2>
+            <p class="muted">Contacts discovered in MBOX archives stay inside PRM unless explicitly opted in.</p>
+            <div id="overview-sync" class="stack"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-contacts" class="view" role="tabpanel">
+        <div class="card">
+          <div class="toolbar">
+            <input id="contact-search" type="search" placeholder="Search name, email, phone, location, tag…" aria-label="Search contacts" />
+            <div class="filters" id="contact-filters">
+              <button class="chip active" data-filter="all">All</button>
+              <button class="chip" data-filter="curated">Curated</button>
+              <button class="chip" data-filter="iphone">iPhone Sync</button>
+              <button class="chip" data-filter="candidate">Candidates</button>
+              <button class="chip" data-filter="conflicts">Conflicts</button>
+              <button class="chip" data-filter="discovered">Discovered</button>
+              <button class="chip" data-filter="ignored">Filtered Noise</button>
+            </div>
+          </div>
+          <p class="muted small-note">
+            Toggling <strong>iPhone Opt-In</strong> previews a dry-run sync selection locally in your browser without modifying any file or external device.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Contact</th>
+                  <th>Status</th>
+                  <th>Channels &amp; Sources</th>
+                  <th>Warmth</th>
+                  <th>iPhone Sync</th>
+                  <th>Flags</th>
+                </tr>
+              </thead>
+              <tbody id="contacts-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-graph" class="view" role="tabpanel">
+        <div class="two-col graph-layout">
+          <div class="card">
+            <h2>People &amp; Co-Appearance Network</h2>
+            <p class="muted">Weighted connections built from emails, messaging threads, and photo sidecars. Click a person to inspect links.</p>
+            <svg id="graph-svg" viewBox="0 0 640 400" role="img" aria-label="Relationship network graph"></svg>
+          </div>
+          <div class="card">
+            <h2>Selected Node Details</h2>
+            <div id="graph-detail" class="stack muted">
+              Select a node in the graph to inspect channels, co-appearance evidence, and sync eligibility.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-imports" class="view" role="tabpanel">
+        <div class="two-col">
+          <div class="card">
+            <h2>Incremental Ingestion Runs</h2>
+            <p class="muted">Overlapping backups deduplicate deterministically while preserving provenance.</p>
+            <div id="ingestion-list" class="stack"></div>
+          </div>
+          <div class="card">
+            <h2>Active Declarative Rules</h2>
+            <p class="muted">Generic defaults are committed; personal overrides stay gitignored in <code>rules/overrides/</code>.</p>
+            <div id="rules-list" class="stack"></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top: 1rem;">
+          <h2>Photo Event Sidecars (Metadata Only)</h2>
+          <p class="muted">No raw photos or face embeddings are stored in git. Only timestamps, coarse locations, and cluster IDs are ingested.</p>
+          <div id="photo-list" class="stack"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>Code-only repository — private data stays strictly local in gitignored <code>data/</code>.</span>
+      <span id="dataset-notice"></span>
+    </footer>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

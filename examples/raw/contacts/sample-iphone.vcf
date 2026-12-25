@@ -1,0 +1,25 @@
+BEGIN:VCARD
+VERSION:3.0
+UID:uid-ben-001
+FN:Ben Chen
+N:Chen;Ben;;;
+EMAIL;TYPE=INTERNET:ben@example.org
+EMAIL;TYPE=INTERNET:b.chen@example.com
+TEL;TYPE=CELL:+1-555-0114
+ORG:Northwind Studio
+TITLE:Product Architect
+ADR;TYPE=HOME:;;100 Example Ave;Lisbon;;;PT
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:uid-clara-002
+FN:Clara Sato
+N:Sato;Clara;;;
+EMAIL;TYPE=INTERNET:clara@example.net
+TEL;TYPE=CELL:+1-555-0128
+ORG:Kyoto Collective
+TITLE:Photographer
+ADR;TYPE=HOME:;;200 Sample Rd;Kyoto;;;JP
+NOTE:Met at the design workshop in
+ Lisbon
+END:VCARD

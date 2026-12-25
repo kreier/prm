@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "description": "Default incremental ingestion settings. Override locally in rules/overrides/ingestion.local.json.",
+  "email": {
+    "dedup_primary_key": "message_id_normalized",
+    "dedup_fallback_fields": ["timestamp", "from", "to_sorted", "subject", "body_excerpt"],
+    "include_full_body": false,
+    "snippet_max_chars": 240,
+    "preserve_source_provenance": true
+  },
+  "messaging": {
+    "platforms": ["whatsapp", "zalo", "viber"],
+    "normalize_phones_to_e164": true,
+    "store_binary_attachments": false
+  },
+  "photos": {
+    "ingest_sidecars_only": true,
+    "geolocation_precision": "coarse_city",
+    "store_face_embeddings": false
+  }
+}

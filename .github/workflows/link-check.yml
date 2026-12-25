@@ -1,0 +1,40 @@
+name: Markdown Link Check
+
+on:
+  pull_request:
+    paths:
+      - "**/*.md"
+      - ".github/workflows/link-check.yml"
+  push:
+    branches: [main]
+    paths:
+      - "**/*.md"
+
+permissions:
+  contents: read
+
+jobs:
+  check-links:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate internal relative markdown links
+        run: |
+          python3 - <<'EOF'
+          import pathlib, sys
+          sys.path.insert(0, "scripts")
+          from validate_repo import validate_markdown_links
+          errors = validate_markdown_links(pathlib.Path.cwd())
+          if errors:
+              for e in errors:
+                  print(f"ERROR: {e}", file=sys.stderr)
+              sys.exit(1)
+          print("Markdown link check passed.")
+          EOF

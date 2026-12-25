@@ -155,3 +155,88 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# ==============================================================================
+# PRM STRICT PRIVACY EXCLUSIONS (NEVER REMOVE)
+# Personal data lives strictly outside git history.
+# ==============================================================================
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Local private data directories (keep only README.md and .gitkeep)
+data/raw/**
+!data/raw/README.md
+!data/raw/*/
+!data/raw/*/.gitkeep
+!data/raw/messaging/*/
+!data/raw/messaging/*/.gitkeep
+
+data/parsed/**
+!data/parsed/README.md
+!data/parsed/*/
+!data/parsed/*/.gitkeep
+
+data/curated/**
+!data/curated/README.md
+!data/curated/*/
+!data/curated/*/.gitkeep
+
+data/state/**
+!data/state/.gitkeep
+
+# Personal rule overrides (may contain real names, emails, phones, domains)
+rules/overrides/**
+!rules/overrides/.gitkeep
+*.local.json
+*.local.yaml
+*.local.yml
+
+# Raw exports, databases, media, and biometric files anywhere in the repo
+*.mbox
+!examples/raw/email/*.mbox
+*.eml
+*.emlx
+*.pst
+*.ost
+*.vcf
+!examples/raw/contacts/*.vcf
+*.vcard
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.npy
+*.npz
+*.pkl
+*.pickle
+*.onnx
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.heif
+*.webp
+*.raw
+*.dng
+!docs/**/*.png
+!docs/**/*.jpg
+!web/assets/*.png
+!web/assets/*.svg
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+_site/
+

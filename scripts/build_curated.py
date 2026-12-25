@@ -1,0 +1,451 @@
+#!/usr/bin/env python3
+"""Deterministic identity resolution and curation builder for prm.
+
+Merges parsed contact sources (`sources.jsonl`) and parsed email interactions
+(`messages.jsonl`) according to `rules/*.default.json` + optional local overrides
+in `rules/overrides/*.local.json`, outputting:
+- `<out_dir>/contacts/master.json`
+- `<out_dir>/graph/network.json`
+- `<out_dir>/dataset.json` (ready for `scripts/serve_local.py --data-file`)
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import itertools
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from import_contacts import normalize_phone_key  # noqa: E402
+from rules_loader import active_rule_summaries, load_all_rules  # noqa: E402
+
+
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    items: list[dict[str, Any]] = []
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if line:
+                items.append(json.loads(line))
+    return items
+
+
+def read_manifest(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {"files": {}}
+    with path.open("r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def is_noise_email(addr: str, noise_prefixes: set[str]) -> bool:
+    if "@" not in addr:
+        return False
+    local = addr.split("@", 1)[0].strip().lower()
+    return any(local == prefix or local.startswith(prefix + "+") or local.startswith(prefix + "-") for prefix in noise_prefixes)
+
+
+def compute_warmth(last_iso: str | None, reference_date: datetime, high_days: int, medium_days: int) -> str:
+    if not last_iso:
+        return "low"
+    try:
+        cleaned = last_iso.replace("Z", "+00:00")
+        dt = datetime.fromisoformat(cleaned)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        age_days = max(0, (reference_date - dt).days)
+    except ValueError:
+        return "low"
+    if age_days <= high_days:
+        return "high"
+    if age_days <= medium_days:
+        return "medium"
+    return "low"
+
+
+class _UnionFind:
+    def __init__(self, n: int) -> None:
+        self.parent = list(range(n))
+
+    def find(self, x: int) -> int:
+        while self.parent[x] != x:
+            self.parent[x] = self.parent[self.parent[x]]
+            x = self.parent[x]
+        return x
+
+    def union(self, a: int, b: int) -> None:
+        ra, rb = self.find(a), self.find(b)
+        if ra != rb:
+            self.parent[rb] = ra
+
+
+def resolve_contacts(
+    contact_sources: list[dict[str, Any]],
+    messages: list[dict[str, Any]],
+    rules: dict[str, dict[str, Any]],
+    reference_date: datetime | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    ref_dt = reference_date or datetime.now(timezone.utc)
+    curation = rules["curation"]
+    noise_cfg = curation.get("noise_filters", {})
+    resolution_cfg = curation.get("entity_resolution", {})
+    warmth_cfg = curation.get("warmth_windows_days", {})
+
+    noise_prefixes = {p.lower() for p in noise_cfg.get("ignore_local_part_prefixes", [])}
+    min_interactions = int(noise_cfg.get("min_interactions_for_candidate", 2))
+    auto_merge_email = bool(resolution_cfg.get("auto_merge_on_exact_email", True))
+    auto_merge_phone = bool(resolution_cfg.get("auto_merge_on_exact_e164_phone", True))
+    high_days = int(warmth_cfg.get("high", 30))
+    medium_days = int(warmth_cfg.get("medium", 120))
+
+    # Build clusters from explicit contact source records via union-find
+    n = len(contact_sources)
+    uf = _UnionFind(n)
+    email_owner: dict[str, int] = {}
+    phone_owner: dict[str, int] = {}
+
+    for idx, src in enumerate(contact_sources):
+        if auto_merge_email:
+            for em in src.get("emails", []):
+                key = em.strip().lower()
+                if key in email_owner:
+                    uf.union(idx, email_owner[key])
+                else:
+                    email_owner[key] = idx
+        if auto_merge_phone:
+            for ph in src.get("phones", []):
+                key = normalize_phone_key(ph)
+                if not key:
+                    continue
+                if key in phone_owner:
+                    uf.union(idx, phone_owner[key])
+                else:
+                    phone_owner[key] = idx
+
+    groups: dict[int, list[dict[str, Any]]] = {}
+    for idx, src in enumerate(contact_sources):
+        root = uf.find(idx)
+        groups.setdefault(root, []).append(src)
+
+    # Track email stats per address from messages
+    email_stats: dict[str, dict[str, Any]] = {}
+    for msg in messages:
+        ts = msg.get("timestamp")
+        for addr in msg.get("participants", []):
+            norm = addr.strip().lower()
+            entry = email_stats.setdefault(norm, {"count": 0, "last": None})
+            entry["count"] += 1
+            if ts and (entry["last"] is None or ts > entry["last"]):
+                entry["last"] = ts
+
+    # Helper for picking preferred field value using sync target precedence
+    iphone_precedence = (
+        rules["contact_sync"]
+        .get("targets", {})
+        .get("iphone", {})
+        .get("field_precedence", ["iphone_vcard", "google_csv", "curated_manual", "email_header"])
+    )
+
+    def pick_preferred(entries: list[dict[str, Any]], field: str) -> str:
+        ranked = sorted(
+            entries,
+            key=lambda e: (
+                iphone_precedence.index(e["source_system"])
+                if e["source_system"] in iphone_precedence
+                else len(iphone_precedence)
+            ),
+        )
+        for entry in ranked:
+            val = (entry.get(field) or "").strip()
+            if val:
+                return val
+        return ""
+
+    # Explicit opt-in overrides from contact_sync local rules (optional)
+    explicit_iphone_emails = {
+        em.strip().lower()
+        for em in rules["contact_sync"]
+        .get("targets", {})
+        .get("iphone", {})
+        .get("explicit_opt_in_emails", [])
+    }
+
+    contacts: list[dict[str, Any]] = []
+    email_to_contact_id: dict[str, str] = {}
+
+    for entries in groups.values():
+        emails: list[str] = []
+        phones: list[str] = []
+        phone_keys: set[str] = set()
+        sources_set: set[str] = set()
+        orgs: list[str] = []
+
+        for entry in entries:
+            sources_set.add(entry["source_system"])
+            for em in entry.get("emails", []):
+                norm = em.strip().lower()
+                if norm and norm not in emails:
+                    emails.append(norm)
+            for ph in entry.get("phones", []):
+                pkey = normalize_phone_key(ph)
+                if pkey and pkey not in phone_keys:
+                    phone_keys.add(pkey)
+                    phones.append(ph.strip())
+            org_val = (entry.get("organization") or "").strip()
+            if org_val and org_val not in orgs:
+                orgs.append(org_val)
+
+        display_name = pick_preferred(entries, "display_name") or (emails[0] if emails else "Unnamed")
+        seed = sorted(emails)[0] if emails else (sorted(phone_keys)[0] if phone_keys else display_name.lower())
+        contact_id = "c-" + hashlib.sha256(seed.encode("utf-8")).hexdigest()[:10]
+
+        interaction_count = 0
+        last_interaction: str | None = None
+        for em in emails:
+            st = email_stats.get(em)
+            if st:
+                interaction_count += st["count"]
+                if st["last"] and (last_interaction is None or st["last"] > last_interaction):
+                    last_interaction = st["last"]
+            email_to_contact_id[em] = contact_id
+
+        if interaction_count > 0:
+            sources_set.add("email_mbox")
+
+        conflicts: list[dict[str, Any]] = []
+        if len(orgs) > 1:
+            conflicts.append(
+                {
+                    "field": "organization",
+                    "message": f"Conflicting organizations across sources: {', '.join(orgs)}.",
+                    "values": orgs,
+                }
+            )
+        if len(phones) > 1:
+            conflicts.append(
+                {
+                    "field": "phones",
+                    "message": f"Multiple phone numbers detected across sources: {', '.join(phones)}.",
+                    "values": phones,
+                }
+            )
+
+        # Preserve iPhone sync only for contacts already in iphone_vcard or explicitly opted in
+        sync_targets: list[str] = []
+        if "iphone_vcard" in sources_set or any(em in explicit_iphone_emails for em in emails):
+            sync_targets.append("iphone")
+
+        contact: dict[str, Any] = {
+            "id": contact_id,
+            "display_name": display_name,
+            "status": "curated",
+            "emails": sorted(emails),
+            "phones": phones,
+            "organization": pick_preferred(entries, "organization"),
+            "role": pick_preferred(entries, "role"),
+            "location": pick_preferred(entries, "location"),
+            "tags": ["iphone-source"] if "iphone_vcard" in sources_set else [],
+            "sync_targets": sync_targets,
+            "sources": sorted(sources_set),
+            "last_interaction": last_interaction[:10] if last_interaction else "",
+            "interaction_count": interaction_count,
+            "warmth": compute_warmth(last_interaction, ref_dt, high_days, medium_days),
+            "conflicts": conflicts,
+        }
+        contacts.append(contact)
+
+    # Add email-only addresses not matched to any contact source record
+    for em, st in sorted(email_stats.items()):
+        if em in email_to_contact_id:
+            continue
+        contact_id = "c-" + hashlib.sha256(em.encode("utf-8")).hexdigest()[:10]
+        email_to_contact_id[em] = contact_id
+
+        if is_noise_email(em, noise_prefixes):
+            status = "ignored"
+            tags = ["auto-filtered"]
+        elif st["count"] >= min_interactions:
+            status = "candidate"
+            tags = ["mbox-only"]
+        else:
+            status = "discovered"
+            tags = ["mbox-only"]
+
+        sync_targets = ["iphone"] if status == "curated" and em in explicit_iphone_emails else []
+        local_name = em.split("@", 1)[0].replace(".", " ").replace("_", " ").title()
+
+        contacts.append(
+            {
+                "id": contact_id,
+                "display_name": local_name,
+                "status": status,
+                "emails": [em],
+                "phones": [],
+                "organization": "",
+                "role": "Filtered by rule" if status == "ignored" else "Email participant",
+                "location": "",
+                "tags": tags,
+                "sync_targets": sync_targets,
+                "sources": ["email_mbox"],
+                "last_interaction": st["last"][:10] if st["last"] else "",
+                "interaction_count": st["count"],
+                "warmth": compute_warmth(st["last"], ref_dt, high_days, medium_days),
+                "conflicts": [],
+            }
+        )
+
+    contacts.sort(key=lambda c: (c["status"] == "ignored", -c["interaction_count"], c["display_name"].lower()))
+
+    # Build weighted co-participant edges from messages (skip ignored noise senders)
+    ignored_ids = {c["id"] for c in contacts if c["status"] == "ignored"}
+    pair_counts: dict[tuple[str, str], dict[str, Any]] = {}
+    for msg in messages:
+        participant_ids = sorted(
+            {
+                email_to_contact_id[p.strip().lower()]
+                for p in msg.get("participants", [])
+                if p.strip().lower() in email_to_contact_id
+            }
+            - ignored_ids
+        )
+        ts = msg.get("timestamp") or ""
+        channel = msg.get("channel", "email")
+        for a, b in itertools.combinations(participant_ids, 2):
+            key = (a, b)
+            entry = pair_counts.setdefault(key, {"count": 0, "channels": set(), "last_seen": ""})
+            entry["count"] += 1
+            entry["channels"].add(channel)
+            if ts > entry["last_seen"]:
+                entry["last_seen"] = ts
+
+    max_count = max((v["count"] for v in pair_counts.values()), default=1)
+    edges: list[dict[str, Any]] = []
+    for (src, dst), info in sorted(pair_counts.items()):
+        weight = round(max(0.2, info["count"] / max_count), 2)
+        edges.append(
+            {
+                "source": src,
+                "target": dst,
+                "weight": weight,
+                "channels": sorted(info["channels"]),
+                "label": f"{info['count']} shared interaction{'s' if info['count'] != 1 else ''}",
+                "last_seen": info["last_seen"][:10] if info["last_seen"] else "",
+            }
+        )
+
+    return contacts, edges
+
+
+def build_curated(
+    parsed_dir: Path,
+    state_dir: Path,
+    out_dir: Path,
+    rules_dir: Path | None = None,
+    dataset_mode: str = "local_private",
+    reference_date: datetime | None = None,
+) -> dict[str, Any]:
+    rules = load_all_rules(rules_dir)
+    messages = read_jsonl(parsed_dir / "email" / "messages.jsonl")
+    contact_sources = read_jsonl(parsed_dir / "contacts" / "sources.jsonl")
+
+    contacts, edges = resolve_contacts(contact_sources, messages, rules, reference_date)
+
+    email_manifest = read_manifest(state_dir / "email-manifest.json")
+    contacts_manifest = read_manifest(state_dir / "contacts-manifest.json")
+
+    ingestion_runs: list[dict[str, Any]] = []
+    for channel, manifest in (("email", email_manifest), ("contacts", contacts_manifest)):
+        for filename, meta in sorted(manifest.get("files", {}).items()):
+            dupes = meta.get("duplicates_merged", 0)
+            ingestion_runs.append(
+                {
+                    "file": filename,
+                    "channel": channel,
+                    "messages_seen": meta.get("messages_seen", 0),
+                    "new_unique_added": meta.get("new_unique_added", 0),
+                    "duplicates_merged": dupes,
+                    "status": "deduplicated" if dupes > 0 else "ingested",
+                }
+            )
+
+    now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    summary = {
+        "contacts_total": len(contacts),
+        "curated_count": sum(1 for c in contacts if c["status"] == "curated"),
+        "iphone_synced_count": sum(1 for c in contacts if "iphone" in c["sync_targets"]),
+        "candidate_count": sum(1 for c in contacts if c["status"] == "candidate"),
+        "conflict_count": sum(1 for c in contacts if c["conflicts"]),
+        "ignored_noise_count": sum(1 for c in contacts if c["status"] == "ignored"),
+        "unique_messages": len(messages),
+        "photo_events": 0,
+        "backups_ingested": len(ingestion_runs),
+    }
+
+    dataset = {
+        "dataset_mode": dataset_mode,
+        "generated_at": now_iso,
+        "notice": (
+            "Local private dataset generated from data/parsed/ (never commit)."
+            if dataset_mode == "local_private"
+            else "Synthetic dataset generated from examples/."
+        ),
+        "summary": summary,
+        "contacts": contacts,
+        "edges": edges,
+        "ingestion_runs": ingestion_runs,
+        "photo_events": [],
+        "active_rules": active_rule_summaries(rules_dir),
+    }
+
+    (out_dir / "contacts").mkdir(parents=True, exist_ok=True)
+    (out_dir / "graph").mkdir(parents=True, exist_ok=True)
+
+    (out_dir / "contacts" / "master.json").write_text(
+        json.dumps(contacts, indent=2) + "\n", encoding="utf-8"
+    )
+    (out_dir / "graph" / "network.json").write_text(
+        json.dumps({"edges": edges}, indent=2) + "\n", encoding="utf-8"
+    )
+    (out_dir / "dataset.json").write_text(
+        json.dumps(dataset, indent=2) + "\n", encoding="utf-8"
+    )
+    return summary
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Build curated master contacts, relationship graph, and UI dataset from parsed JSONL."
+    )
+    parser.add_argument("--parsed-dir", type=Path, default=Path("data/parsed"))
+    parser.add_argument("--state-dir", type=Path, default=Path("data/state"))
+    parser.add_argument("--out-dir", type=Path, default=Path("data/curated"))
+    parser.add_argument("--rules-dir", type=Path, default=Path("rules"))
+    parser.add_argument(
+        "--dataset-mode",
+        choices=("local_private", "synthetic_demo"),
+        default="local_private",
+    )
+    args = parser.parse_args()
+
+    summary = build_curated(
+        parsed_dir=args.parsed_dir,
+        state_dir=args.state_dir,
+        out_dir=args.out_dir,
+        rules_dir=args.rules_dir,
+        dataset_mode=args.dataset_mode,
+    )
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

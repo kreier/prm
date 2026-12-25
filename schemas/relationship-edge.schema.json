@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/prm/schemas/relationship-edge.schema.json",
+  "title": "PRM Relationship Edge",
+  "description": "Weighted connection edge derived from shared emails, messaging threads, or photo co-appearances.",
+  "type": "object",
+  "required": ["source", "target", "weight", "channels"],
+  "properties": {
+    "source": { "type": "string", "minLength": 1 },
+    "target": { "type": "string", "minLength": 1 },
+    "weight": { "type": "number", "minimum": 0 },
+    "channels": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "enum": ["email", "whatsapp", "zalo", "viber", "photo", "other"]
+      }
+    },
+    "label": { "type": "string" },
+    "last_seen": { "type": "string" }
+  }
+}

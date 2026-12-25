@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "description": "Default curation and noise-filtering rules. Place personal allow/block rules in rules/overrides/curation.local.json.",
+  "noise_filters": {
+    "ignore_local_part_prefixes": [
+      "noreply",
+      "no-reply",
+      "donotreply",
+      "do-not-reply",
+      "mailer-daemon",
+      "postmaster",
+      "notifications",
+      "bounce"
+    ],
+    "ignore_bulk_headers": ["List-Unsubscribe", "Auto-Submitted"],
+    "min_interactions_for_candidate": 2
+  },
+  "entity_resolution": {
+    "auto_merge_on_exact_email": true,
+    "auto_merge_on_exact_e164_phone": true,
+    "auto_merge_on_fuzzy_name": false,
+    "fuzzy_name_threshold_for_suggestion": 0.86
+  },
+  "warmth_windows_days": {
+    "high": 30,
+    "medium": 120
+  }
+}

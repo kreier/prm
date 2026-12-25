@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/prm/schemas/ingestion-manifest.schema.json",
+  "title": "PRM Ingestion Manifest",
+  "description": "Tracks ingested raw backup archives and deduplication statistics for incremental runs.",
+  "type": "object",
+  "required": ["version", "channel", "files", "total_unique_records"],
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "channel": { "type": "string" },
+    "updated_at": { "type": "string" },
+    "total_unique_records": { "type": "integer", "minimum": 0 },
+    "files": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["sha256", "size_bytes", "messages_seen", "ingested_at"],
+        "properties": {
+          "sha256": { "type": "string" },
+          "size_bytes": { "type": "integer", "minimum": 0 },
+          "messages_seen": { "type": "integer", "minimum": 0 },
+          "new_unique_added": { "type": "integer", "minimum": 0 },
+          "duplicates_merged": { "type": "integer", "minimum": 0 },
+          "ingested_at": { "type": "string" }
+        }
+      }
+    }
+  }
+}

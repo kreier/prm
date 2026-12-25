@@ -1,2 +1,91 @@
-# prm
-Personal Relationship Management - using email, photos and social media.
+# Personal Relationship Manager (`prm`)
+
+A local-first Personal Relationship Manager (PRM) designed like a personal CRM — combining email archives, contact lists, photo co-appearance metadata, and messaging exports (WhatsApp, Zalo, Viber) into a private relationship graph.
+
+> **Privacy First:** This repository contains **code, schemas, rules templates, documentation, and synthetic example data only**. All personal data stays strictly on your local machine inside gitignored directories and is never committed to GitHub.
+
+## Key Capabilities
+
+- **Strict Code / Data Separation** — Private data lives under `data/` (gitignored), personal curation overrides live under `rules/overrides/` (gitignored), enforced by `.githooks/pre-commit`, `scripts/check_privacy.py`, and GitHub Actions (`privacy-guard.yml`).
+- **Incremental, Idempotent Ingestion** — Add a newer `.mbox` backup alongside older backups in `data/raw/email/` and re-run ingestion without duplicating messages or losing history.
+- **Multi-Source Contact Curation & Selective Sync** — Merge contacts from Apple/iCloud, Google Contacts, vCards, and discovered email senders into a PRM master graph while keeping external targets (like your iPhone contact list) strictly opt-in.
+- **Photo & Geolocation Signals** — Ingest local face-cluster sidecars, timestamps, and geolocation metadata (never raw images or biometrics in git) to map co-appearances and shared events.
+- **Localhost Web UI + GitHub Pages Demo** — Run the same web interface locally on your private data or publish it on GitHub Pages backed exclusively by synthetic example data from `examples/curated/demo-dataset.json`.
+- **Agentic Repository & ADRs** — Structured instructions in [AGENTS.md](AGENTS.md), Architecture Decision Records in [docs/adr/](docs/adr/README.md), and automated CI guardrails in `.github/workflows/`.
+
+## Repository Layout
+
+```text
+prm/
+├── data/                  # LOCAL ONLY (gitignored contents)
+│   ├── raw/               # Unmodified backups: email/, contacts/, photos/, messaging/
+│   ├── parsed/            # Normalized JSON produced by importers
+│   ├── curated/           # Golden contacts, unified timeline, graph, sync diffs
+│   └── state/             # Ingestion manifests & local database indexes
+├── rules/                 # Default declarative curation/sync rules + gitignored overrides/
+├── schemas/               # JSON Schemas defining every data contract
+├── examples/              # Safe, synthetic demo data (RFC 2606 domains & 555-01xx phones)
+├── scripts/               # Ingestion, privacy guard, validation, and localhost server
+├── web/                   # Zero-dependency web UI (localhost + GitHub Pages)
+├── docs/                  # Architecture, early-stage decisions, roadmap, and ADRs
+└── tests/                 # Automated unit & integration tests (offline-safe)
+```
+
+## Quick Start
+
+### 1. Enable the Local Privacy Pre-Commit Hook
+
+```bash
+git config core.hooksPath .githooks
+```
+
+### 2. Inspect the Synthetic Demo UI Locally
+
+```bash
+python3 scripts/serve_local.py
+```
+
+Open `http://127.0.0.1:8080` to explore the PRM interface powered by synthetic data (`examples/curated/demo-dataset.json`).
+
+### 3. Test Incremental MBOX Ingestion (Using Synthetic Backups)
+
+```bash
+python3 scripts/import_mbox.py \
+  --input-dir examples/raw/email \
+  --output-dir /tmp/prm-demo-parsed/email \
+  --manifest /tmp/prm-demo-parsed/email/manifest.json
+```
+
+Re-run with the same or additional `.mbox` files to observe idempotent deduplication across overlapping backups.
+
+### 4. Run the Full Local Pipeline (Once You Add Private Exports to `data/raw/`)
+
+```bash
+python3 scripts/import_mbox.py
+python3 scripts/import_contacts.py
+python3 scripts/build_curated.py
+python3 scripts/build_index.py --search "Lisbon"
+python3 scripts/serve_local.py --data-file data/curated/dataset.json
+```
+
+### 5. Run All Local Checks
+
+```bash
+python3 scripts/check_privacy.py
+python3 scripts/validate_repo.py
+python3 -m unittest discover -s tests -v
+```
+
+## Documentation
+
+- [Early-Stage Decisions & Recommended Options](docs/DECISIONS.md)
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [Architecture Decision Records (ADRs)](docs/adr/README.md)
+- [Privacy Policy & Threat Model](PRIVACY.md)
+- [Agentic Contributor Guide](AGENTS.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [Roadmap](docs/ROADMAP.md)
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
