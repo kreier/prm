@@ -43,6 +43,9 @@ def build_sqlite_index(
         db_path.unlink()
 
     messages = _read_jsonl(parsed_dir / "email" / "messages.jsonl")
+    for plat in ("whatsapp", "viber", "zalo"):
+        messages.extend(_read_jsonl(parsed_dir / "messaging" / f"{plat}.jsonl"))
+    photo_events = _read_jsonl(parsed_dir / "photos" / "events.jsonl")
     contacts = _read_json(curated_dir / "contacts" / "master.json", [])
     network = _read_json(curated_dir / "graph" / "network.json", {"edges": []})
     edges = network.get("edges", [])
@@ -95,6 +98,14 @@ def build_sqlite_index(
                 label TEXT,
                 last_seen TEXT,
                 PRIMARY KEY (source, target)
+            );
+
+            CREATE TABLE photo_events (
+                photo_id TEXT PRIMARY KEY,
+                captured_at TEXT,
+                location_json TEXT,
+                person_clusters_json TEXT NOT NULL,
+                event_group TEXT
             );
             """
         )
@@ -176,6 +187,22 @@ def build_sqlite_index(
                 ),
             )
 
+        for p in photo_events:
+            conn.execute(
+                """
+                INSERT INTO photo_events (
+                    photo_id, captured_at, location_json, person_clusters_json, event_group
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    p["photo_id"],
+                    p.get("captured_at", ""),
+                    json.dumps(p.get("location", {})),
+                    json.dumps(p.get("person_clusters", [])),
+                    p.get("event_group", ""),
+                ),
+            )
+
         conn.commit()
     finally:
         conn.close()
@@ -184,6 +211,7 @@ def build_sqlite_index(
         "contacts_indexed": len(contacts),
         "interactions_indexed": len(messages),
         "edges_indexed": len(edges),
+        "photo_events_indexed": len(photo_events),
     }
 
 

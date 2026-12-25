@@ -1,0 +1,31 @@
+[
+  {
+    "photo_id": "ph-kyoto-001",
+    "captured_at": "2026-02-02T09:45:00Z",
+    "location": {
+      "label": "Kyoto, JP",
+      "lat": 35.01164,
+      "lon": 135.76815,
+      "geohash": "xn0x6"
+    },
+    "person_clusters": [
+      { "cluster_id": "cl-clara", "name": "Clara Sato", "confidence": 0.96 },
+      { "cluster_id": "cl-david", "name": "David Park", "confidence": 0.92 }
+    ],
+    "event_group": "kyoto-trip-2026"
+  },
+  {
+    "id": "ph-lisbon-002",
+    "exifInfo": {
+      "dateTimeOriginal": "2026-01-08T15:20:00Z",
+      "city": "Lisbon",
+      "country": "PT",
+      "latitude": 38.72225,
+      "longitude": -9.13934
+    },
+    "people": [
+      { "id": "immich-ben", "name": "Ben Chen", "confidence": 0.95 },
+      { "id": "immich-clara", "name": "Clara Sato", "confidence": 0.91 }
+    ]
+  }
+]

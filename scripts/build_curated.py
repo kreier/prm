@@ -125,6 +125,7 @@ def resolve_contacts(
     messages: list[dict[str, Any]],
     rules: dict[str, dict[str, Any]],
     reference_date: datetime | None = None,
+    photo_events: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     ref_dt = reference_date or datetime.now(timezone.utc)
     curation = rules["curation"]
@@ -168,9 +169,10 @@ def resolve_contacts(
         root = uf.find(idx)
         groups.setdefault(root, []).append(src)
 
-    # Track email stats per address from messages
+    # Track email stats per address from email-channel messages only
+    email_messages = [m for m in messages if m.get("channel", "email") == "email"]
     email_stats: dict[str, dict[str, Any]] = {}
-    for msg in messages:
+    for msg in email_messages:
         ts = msg.get("timestamp")
         for addr in msg.get("participants", []):
             norm = addr.strip().lower()
@@ -335,29 +337,100 @@ def resolve_contacts(
             }
         )
 
-    contacts.sort(key=lambda c: (c["status"] == "ignored", -c["interaction_count"], c["display_name"].lower()))
+    # Link lookup tables for messaging participants and photo clusters (exact matches only)
+    contact_by_id = {c["id"]: c for c in contacts}
+    phone_to_contact_id: dict[str, str] = {}
+    name_to_contact_id: dict[str, str] = {}
+    for c in contacts:
+        for ph in c.get("phones", []):
+            pkey = normalize_phone_key(ph)
+            if pkey:
+                phone_to_contact_id[pkey] = c["id"]
+        norm_name = (c.get("display_name") or "").strip().lower()
+        if norm_name and c["status"] != "ignored":
+            name_to_contact_id[norm_name] = c["id"]
 
-    # Build weighted co-participant edges from messages (skip ignored noise senders)
+    def resolve_token_to_cid(token: str) -> str | None:
+        cleaned = (token or "").strip()
+        if not cleaned:
+            return None
+        low = cleaned.lower()
+        if low in email_to_contact_id:
+            return email_to_contact_id[low]
+        if cleaned in contact_by_id:
+            return cleaned
+        pkey = normalize_phone_key(cleaned)
+        if pkey and pkey in phone_to_contact_id:
+            return phone_to_contact_id[pkey]
+        if low in name_to_contact_id:
+            return name_to_contact_id[low]
+        return None
+
+    # Build weighted co-participant edges from email + messaging (skip ignored noise senders)
     ignored_ids = {c["id"] for c in contacts if c["status"] == "ignored"}
     pair_counts: dict[tuple[str, str], dict[str, Any]] = {}
+
     for msg in messages:
-        participant_ids = sorted(
-            {
-                email_to_contact_id[p.strip().lower()]
-                for p in msg.get("participants", [])
-                if p.strip().lower() in email_to_contact_id
-            }
-            - ignored_ids
-        )
-        ts = msg.get("timestamp") or ""
         channel = msg.get("channel", "email")
-        for a, b in itertools.combinations(participant_ids, 2):
+        ts = msg.get("timestamp") or ""
+        matched_ids: set[str] = set()
+        tokens = list(msg.get("participants", []))
+        if msg.get("sender_phone"):
+            tokens.append(msg["sender_phone"])
+        for tok in tokens:
+            cid = resolve_token_to_cid(tok)
+            if cid and cid not in ignored_ids:
+                matched_ids.add(cid)
+
+        # Update contact interaction stats & source provenance for non-email messaging channels
+        if channel != "email":
+            for cid in matched_ids:
+                contact = contact_by_id[cid]
+                if channel not in contact["sources"]:
+                    contact["sources"] = sorted(set(contact["sources"] + [channel]))
+                contact["interaction_count"] += 1
+                if ts and ts[:10] > (contact.get("last_interaction") or ""):
+                    contact["last_interaction"] = ts[:10]
+                    contact["warmth"] = compute_warmth(ts, ref_dt, high_days, medium_days)
+
+        for a, b in itertools.combinations(sorted(matched_ids), 2):
             key = (a, b)
             entry = pair_counts.setdefault(key, {"count": 0, "channels": set(), "last_seen": ""})
             entry["count"] += 1
             entry["channels"].add(channel)
             if ts > entry["last_seen"]:
                 entry["last_seen"] = ts
+
+    # Add photo co-appearance signals and edges
+    for event in photo_events or []:
+        ts = event.get("captured_at") or ""
+        matched_ids: set[str] = set()
+        for pc in event.get("person_clusters") or []:
+            cid = None
+            if pc.get("contact_id") and pc["contact_id"] in contact_by_id:
+                cid = pc["contact_id"]
+            elif pc.get("name"):
+                cid = resolve_token_to_cid(pc["name"])
+            if cid and cid not in ignored_ids:
+                pc["contact_id"] = cid
+                matched_ids.add(cid)
+                contact = contact_by_id[cid]
+                if "photos" not in contact["sources"]:
+                    contact["sources"] = sorted(set(contact["sources"] + ["photos"]))
+                contact["interaction_count"] += 1
+                if ts and ts[:10] > (contact.get("last_interaction") or ""):
+                    contact["last_interaction"] = ts[:10]
+                    contact["warmth"] = compute_warmth(ts, ref_dt, high_days, medium_days)
+
+        for a, b in itertools.combinations(sorted(matched_ids), 2):
+            key = (a, b)
+            entry = pair_counts.setdefault(key, {"count": 0, "channels": set(), "last_seen": ""})
+            entry["count"] += 1
+            entry["channels"].add("photo")
+            if ts > entry["last_seen"]:
+                entry["last_seen"] = ts
+
+    contacts.sort(key=lambda c: (c["status"] == "ignored", -c["interaction_count"], c["display_name"].lower()))
 
     max_count = max((v["count"] for v in pair_counts.values()), default=1)
     edges: list[dict[str, Any]] = []
@@ -387,18 +460,34 @@ def build_curated(
 ) -> dict[str, Any]:
     rules = load_all_rules(rules_dir)
     messages = read_jsonl(parsed_dir / "email" / "messages.jsonl")
-    contact_sources = read_jsonl(parsed_dir / "contacts" / "sources.jsonl")
+    for plat in ("whatsapp", "viber", "zalo"):
+        messages.extend(read_jsonl(parsed_dir / "messaging" / f"{plat}.jsonl"))
 
-    contacts, edges = resolve_contacts(contact_sources, messages, rules, reference_date)
+    contact_sources = read_jsonl(parsed_dir / "contacts" / "sources.jsonl")
+    photo_events = read_jsonl(parsed_dir / "photos" / "events.jsonl")
+
+    contacts, edges = resolve_contacts(
+        contact_sources,
+        messages,
+        rules,
+        reference_date,
+        photo_events=photo_events,
+    )
     decisions = read_curation_decisions(state_dir / "curation-decisions.json")
     if decisions:
         apply_curation_decisions(contacts, decisions)
 
-    email_manifest = read_manifest(state_dir / "email-manifest.json")
-    contacts_manifest = read_manifest(state_dir / "contacts-manifest.json")
-
+    manifest_specs = [
+        ("email", "email-manifest.json"),
+        ("contacts", "contacts-manifest.json"),
+        ("whatsapp", "messaging-whatsapp-manifest.json"),
+        ("viber", "messaging-viber-manifest.json"),
+        ("zalo", "messaging-zalo-manifest.json"),
+        ("photo", "photos-manifest.json"),
+    ]
     ingestion_runs: list[dict[str, Any]] = []
-    for channel, manifest in (("email", email_manifest), ("contacts", contacts_manifest)):
+    for channel, manifest_name in manifest_specs:
+        manifest = read_manifest(state_dir / manifest_name)
         for filename, meta in sorted(manifest.get("files", {}).items()):
             dupes = meta.get("duplicates_merged", 0)
             ingestion_runs.append(
@@ -421,7 +510,7 @@ def build_curated(
         "conflict_count": sum(1 for c in contacts if c["conflicts"]),
         "ignored_noise_count": sum(1 for c in contacts if c["status"] == "ignored"),
         "unique_messages": len(messages),
-        "photo_events": 0,
+        "photo_events": len(photo_events),
         "backups_ingested": len(ingestion_runs),
     }
 
@@ -437,7 +526,7 @@ def build_curated(
         "contacts": contacts,
         "edges": edges,
         "ingestion_runs": ingestion_runs,
-        "photo_events": [],
+        "photo_events": photo_events,
         "active_rules": active_rule_summaries(rules_dir),
     }
 

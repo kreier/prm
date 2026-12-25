@@ -21,11 +21,11 @@
 - [x] Duplicate, stale-field, and mistake detector (`scripts/audit_contacts.py`)
 - [x] Dry-run selective export (`scripts/export_sync.py`) generating diff report + clean `.vcf` for `sync_targets: ["iphone"]`
 
-## Phase 3 — Messaging & Photo Networks
-- [ ] WhatsApp `.txt`/`.zip` parser (`data/raw/messaging/whatsapp/`)
-- [ ] Viber export adapter (`data/raw/messaging/viber/`)
-- [ ] Zalo export/bridge adapter (`data/raw/messaging/zalo/`)
-- [ ] Photo metadata sidecar importer (Immich / Apple Photos / digiKam JSON) building co-appearance graph edges
+## Phase 3 — Messaging & Photo Networks (Current)
+- [x] WhatsApp `.txt`/`.zip` parser (`scripts/import_messaging.py --platform whatsapp`)
+- [x] Viber export adapter (`scripts/import_messaging.py --platform viber`)
+- [x] Zalo export/bridge adapter (`scripts/import_messaging.py --platform zalo`)
+- [x] Photo metadata sidecar importer (`scripts/import_photos.py`) building coarse-location co-appearance graph edges
 
 ## Phase 4 — Analytics & Richer UI
 - [ ] Relationship warmth / decay scoring and reconnect nudges

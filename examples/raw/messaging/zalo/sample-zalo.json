@@ -1,0 +1,23 @@
+{
+  "platform": "zalo",
+  "messages": [
+    {
+      "id": "zalo-001",
+      "timestamp": "2026-02-12T03:30:00Z",
+      "sender_name": "Clara Sato",
+      "sender_phone": "+1-555-0128",
+      "participants": ["Clara Sato", "David Park"],
+      "text": "Should we meet for coffee near the station tomorrow?",
+      "attachments": []
+    },
+    {
+      "id": "zalo-002",
+      "timestamp": "2026-02-12T03:35:15Z",
+      "sender_name": "David Park",
+      "sender_phone": "+1-555-0142",
+      "participants": ["Clara Sato", "David Park"],
+      "text": "Yes, bringing the camera metadata export too.",
+      "attachments": [{"type": "image", "name": "coffee-map.jpg"}]
+    }
+  ]
+}
