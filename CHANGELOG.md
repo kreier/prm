@@ -4,6 +4,34 @@ All notable changes to `prm` (Personal Relationship Manager) are documented in t
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- **Single-Person `is_self` Consolidation** (`scripts/build_curated.py`, `scripts/serve_local.py`):
+  - Multiple contacts marked `is_self: true` automatically consolidate into one canonical `Me` record merging all email addresses, phones, sources, and aliases, summing interaction counts, and removing self-loop edges.
+  - Conflicting structured name fields (`display_name`, `given_name`, `middle_name`, `family_name`, `nickname`, `photo_tag`) are preserved and surfaced in `conflicts[]` instead of silently discarded.
+  - Marking a second contact as `is_self: true` via the local API automatically merges it into the existing `Me` record in `rules/overrides/identity_map.local.json` and rebuilds `dataset.json` + `prm.sqlite`.
+- **Edit Name Modal Overlay & Conflict Resolution UX** (`web/`):
+  - Replaced the bottom-of-list editor panel with a wider (`min(960px, 95vw)`) centered modal overlay that preserves scroll position and closes via `×`, **Cancel**, backdrop click, or **`Escape`**.
+  - Displays all linked email addresses and phones as chips inside the modal.
+  - Interactive conflict picker pills (`Use "…"`) highlight the selected value with a `✓`, focus/highlight the updated input, and show an inline modal confirmation toast.
+  - Full-width row layout for the `is_self` checkbox so label text and `<code>` tags no longer wrap awkwardly.
+- **Warmth Tooltips & Visible Version Badge** (`web/`, `scripts/serve_local.py`):
+  - Added explanatory tooltips on the **Warmth** column header and each badge (`high ≤30d`, `medium 31–120d`, `low >120d or undated`).
+  - Added visible **`v0.2.0`** version badge in the Web UI header and footer, plus `"version": "0.2.0"` in `/api/meta`.
+
+### Changed
+
+- **Auto-Promote on Edit:** Editing and saving details on a `candidate` or `discovered` contact automatically promotes its status to **`curated`** (button labeled **Save & Mark Curated**).
+- **Conflict Auto-Clear on Save:** Explicitly saving a canonical value for a conflicting field clears that field's conflict from `conflicts[]`.
+
+### Fixed
+
+- Added `Cache-Control: no-store, max-age=0` and `Pragma: no-cache` headers in `scripts/serve_local.py` plus versioned asset query strings (`?v=0.2.0`) in `web/index.html` to eliminate stale HTML/JS/CSS cache mismatches.
+- Hardened `openContactEditor` against missing modal elements or null `display_name` values when sorting merge candidates.
+- Routed editor validation, save, and merge errors to an inline `#edit-modal-toast` so messages remain visible inside the modal dialog.
+
 ## [0.1.0] - 2026-12-25
 
 Initial public release of `prm` — a local-first, privacy-hardened Personal Relationship Manager with a synthetic-data GitHub Pages demo.
@@ -45,4 +73,5 @@ Initial public release of `prm` — a local-first, privacy-hardened Personal Rel
 - Write and raw-data export endpoints are disabled (`403`) in `synthetic_demo` mode and on GitHub Pages.
 - Automated privacy scanning runs locally (`.githooks/pre-commit`) and in CI (`privacy-guard.yml`).
 
+[0.2.0]: https://github.com/kreier/prm/releases/tag/v0.2.0
 [0.1.0]: https://github.com/kreier/prm/releases/tag/v0.1.0

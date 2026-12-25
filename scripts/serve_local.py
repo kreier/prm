@@ -36,6 +36,7 @@ from export_sync import export_dry_run_sync  # noqa: E402
 from import_mbox import ingest_mbox_directory, is_mbox_file  # noqa: E402
 from rules_loader import active_rule_summaries, load_identity_map, load_rule_set  # noqa: E402
 
+APP_VERSION = "0.2.0"
 VALID_STATUSES = {"discovered", "candidate", "curated", "ignored"}
 VALID_SYNC_TARGETS = {"iphone", "google", "carddav"}
 VALID_NAME_ORDERS = {"given_family", "family_given"}
@@ -399,7 +400,14 @@ def apply_contact_curation_update(
     if target_contact is None:
         raise KeyError(f"Unknown contact id: {contact_id}")
 
+    # Auto-promote candidate/discovered -> curated when editing contact details
+    edited_info_fields = set(NAME_STRING_FIELDS) | {"name_order", "aliases", "is_self"}
+    has_info_edit = any(k in payload for k in edited_info_fields)
+    explicit_status = "status" in payload and payload.get("status") != target_contact.get("status")
+
     new_status = payload.get("status", target_contact.get("status"))
+    if has_info_edit and not explicit_status and new_status in {"candidate", "discovered"}:
+        new_status = "curated"
     if new_status not in VALID_STATUSES:
         raise ValueError(f"Invalid status '{new_status}'")
 
@@ -453,6 +461,13 @@ def apply_contact_curation_update(
             raise ValueError("is_self must be a boolean")
         target_contact["is_self"] = payload["is_self"]
         decision_entry["is_self"] = payload["is_self"]
+
+    # Clear resolved field conflicts when the user explicitly saves a canonical value
+    saved_fields = {f for f in NAME_STRING_FIELDS if f in payload}
+    if saved_fields and target_contact.get("conflicts"):
+        target_contact["conflicts"] = [
+            cf for cf in target_contact["conflicts"] if cf.get("field") not in saved_fields
+        ]
 
     summary = dataset.setdefault("summary", {})
     summary["contacts_total"] = len(contacts)
@@ -637,6 +652,12 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
         self._rules_dir = rules_dir
         super().__init__(*args, **kwargs)
 
+    def end_headers(self) -> None:
+        # Prevent stale HTML/CSS/JS mismatches in local browsers after updates
+        self.send_header("Cache-Control", "no-store, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        super().end_headers()
+
     def _send_json(self, status_code: int, payload: Any) -> None:
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status_code)
@@ -690,6 +711,7 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(
                 200,
                 {
+                    "version": APP_VERSION,
                     "mode": self._mode,
                     "source": self._data_file.name,
                     "writable": self._mode == "local_private",
@@ -767,19 +789,57 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
             try:
                 body = self._read_json_body()
                 decisions_file = self._repo_root / "data" / "state" / "curation-decisions.json"
+                # Check if another contact is already marked is_self before updating
+                existing_self_id = None
+                if body.get("is_self") is True and self._data_file.exists():
+                    ds = json.loads(self._data_file.read_text(encoding="utf-8"))
+                    other_self = next(
+                        (
+                            c
+                            for c in ds.get("contacts", [])
+                            if c.get("is_self") and c.get("id") != contact_id
+                        ),
+                        None,
+                    )
+                    if other_self is not None:
+                        existing_self_id = other_self["id"]
+
                 updated = apply_contact_curation_update(
                     contact_id=contact_id,
                     payload=body,
                     data_file=self._data_file,
                     decisions_file=decisions_file,
                 )
+
+                if existing_self_id is not None:
+                    merged_res = merge_contacts_in_identity_map(
+                        target_id=existing_self_id,
+                        source_id=contact_id,
+                        data_file=self._data_file,
+                        rules_dir=self._rules_dir,
+                        repo_root=self._repo_root,
+                    )
+                    ds_after = json.loads(self._data_file.read_text(encoding="utf-8"))
+                    primary_after = next(
+                        (c for c in ds_after.get("contacts", []) if c.get("id") == existing_self_id),
+                        updated,
+                    )
+                    self._send_json(
+                        200,
+                        {
+                            "contact": primary_after,
+                            "merged_into_self": True,
+                            "merged_summary": merged_res["summary"],
+                        },
+                    )
+                    return
             except KeyError as exc:
                 self._send_json(404, {"error": str(exc)})
                 return
             except (ValueError, json.JSONDecodeError) as exc:
                 self._send_json(400, {"error": str(exc)})
                 return
-            self._send_json(200, {"contact": updated})
+            self._send_json(200, {"contact": updated, "merged_into_self": False})
             return
 
         merge_match = MERGE_ROUTE_RE.match(parsed_path)

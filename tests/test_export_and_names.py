@@ -8,7 +8,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from build_curated import build_curated  # noqa: E402
+from build_curated import build_curated, consolidate_self_contacts  # noqa: E402
 from build_index import build_sqlite_index, search_contacts  # noqa: E402
 from export_data import export_contacts_payload, export_emails_payload  # noqa: E402
 from export_sync import render_vcard  # noqa: E402
@@ -242,6 +242,75 @@ class TestExportAndNames(unittest.TestCase):
             self.assertTrue(stats["storage"]["available"])
             self.assertGreater(stats["storage"]["total_bytes"], 0)
             self.assertEqual(len(stats["storage"]["email_archives"]), 1)
+
+    def test_auto_promote_on_edit_and_consolidate_multiple_self_records(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            dataset_file = base / "data" / "curated" / "dataset.json"
+            decisions_file = base / "data" / "state" / "curation-decisions.json"
+            dataset_file.parent.mkdir(parents=True)
+            decisions_file.parent.mkdir(parents=True)
+
+            contacts = [
+                {
+                    "id": "c-self-1",
+                    "display_name": "Alice Rivera",
+                    "given_name": "Alice",
+                    "family_name": "Rivera",
+                    "status": "candidate",
+                    "emails": ["alice@example.com"],
+                    "phones": [],
+                    "sync_targets": [],
+                    "sources": ["email_mbox"],
+                    "last_interaction": "2026-12-20",
+                    "interaction_count": 5,
+                    "conflicts": [{"field": "nickname", "message": "old", "values": ["A", "Ali"]}],
+                },
+                {
+                    "id": "c-self-2",
+                    "display_name": "Ali-Old",
+                    "given_name": "A.",
+                    "family_name": "Rivera",
+                    "status": "discovered",
+                    "emails": ["ali-old@example.org"],
+                    "phones": [],
+                    "sync_targets": [],
+                    "sources": ["email_mbox"],
+                    "last_interaction": "2026-12-10",
+                    "interaction_count": 3,
+                    "conflicts": [],
+                },
+            ]
+            dataset_file.write_text(json.dumps({"contacts": contacts, "summary": {}}), encoding="utf-8")
+
+            # Editing candidate contact auto-promotes to curated & clears saved conflict field
+            updated = apply_contact_curation_update(
+                contact_id="c-self-1",
+                payload={"nickname": "Ali", "is_self": True},
+                data_file=dataset_file,
+                decisions_file=decisions_file,
+            )
+            self.assertEqual(updated["status"], "curated")
+            self.assertEqual(updated["conflicts"], [])
+
+            # Consolidating multiple is_self contacts produces ONE record with both emails & conflict flags
+            two_self = [
+                updated,
+                {**contacts[1], "is_self": True},
+            ]
+            edges = [{"source": "c-self-1", "target": "c-self-2", "weight": 0.5, "channels": ["email"], "last_seen": "2026-12-20"}]
+            merged_contacts, merged_edges = consolidate_self_contacts(
+                two_self, edges, datetime(2026, 12, 25, tzinfo=timezone.utc), 30, 120
+            )
+            self.assertEqual(len(merged_contacts), 1)
+            self.assertEqual(merged_edges, [])  # self-loop dropped
+            me = merged_contacts[0]
+            self.assertEqual(me["emails"], ["ali-old@example.org", "alice@example.com"])
+            self.assertEqual(me["interaction_count"], 8)
+            self.assertIn("Ali-Old", me["aliases"])
+            conflict_fields = {cf["field"] for cf in me["conflicts"]}
+            self.assertIn("display_name", conflict_fields)
+            self.assertIn("given_name", conflict_fields)
 
 
 if __name__ == "__main__":

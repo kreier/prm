@@ -279,7 +279,7 @@ function renderContacts() {
           </select>
         </td>
         <td>${(c.sources || []).map((s) => `<span class="badge">${escapeHtml(s)}</span>`).join("")}</td>
-        <td><span class="badge ${escapeHtml(c.warmth || "low")}">${escapeHtml(c.warmth || "low")}</span> (${escapeHtml(c.interaction_count || 0)})</td>
+        <td><span class="badge ${escapeHtml(c.warmth || "low")}" title="Recency: high (≤30d), medium (31–120d), low (&gt;120d or undated)">${escapeHtml(c.warmth || "low")}</span> (${escapeHtml(c.interaction_count || 0)})</td>
         <td>
           <div class="row-actions">
             <button
@@ -600,14 +600,51 @@ function updateImportControls() {
   }
 }
 
+function showModalToast(message, isError = false) {
+  const el = document.getElementById("edit-modal-toast");
+  if (!el) return;
+  el.textContent = message;
+  el.className = isError ? "toast error" : "toast";
+  el.hidden = false;
+}
+
+function closeContactEditor() {
+  const modal = document.getElementById("contact-editor-modal");
+  if (modal) modal.hidden = true;
+  const toast = document.getElementById("edit-modal-toast");
+  if (toast) toast.hidden = true;
+  document.body.classList.remove("modal-open");
+  state.editingContactId = null;
+}
+
 function openContactEditor(contactId) {
   const contact = state.dataset.contacts.find((c) => c.id === contactId);
   if (!contact) return;
+  const modal = document.getElementById("contact-editor-modal");
+  if (!modal) {
+    showToast("Editor modal missing from cached page — please hard-refresh (Ctrl+Shift+R).", true);
+    return;
+  }
   state.editingContactId = contactId;
-
-  const card = document.getElementById("contact-editor-card");
+  const toast = document.getElementById("edit-modal-toast");
+  if (toast) toast.hidden = true;
   document.getElementById("contact-editor-subtitle").textContent =
-    `Editing ${contact.display_name} (${(contact.emails || [])[0] || contact.id}) — changes persist locally across rebuilds.`;
+    `Editing ${contact.display_name} (${contact.id}) — saving changes promotes candidate/discovered to curated.`;
+
+  const emailsBox = document.getElementById("edit-linked-emails");
+  if (emailsBox) {
+    const emails = contact.emails || [];
+    const phones = contact.phones || [];
+    emailsBox.innerHTML = `
+      <div class="item-box">
+        <strong>Linked Emails (${emails.length}) &amp; Phones (${phones.length})</strong>
+        <div style="margin-top:0.25rem;">
+          ${emails.map((em) => `<span class="badge candidate">${escapeHtml(em)}</span>`).join("") || "<span class='muted'>No emails linked</span>"}
+          ${phones.map((ph) => `<span class="badge">${escapeHtml(ph)}</span>`).join("")}
+        </div>
+      </div>`;
+  }
+
   document.getElementById("edit-display-name").value = contact.display_name || "";
   document.getElementById("edit-given-name").value = contact.given_name || "";
   document.getElementById("edit-middle-name").value = contact.middle_name || "";
@@ -618,11 +655,74 @@ function openContactEditor(contactId) {
   document.getElementById("edit-photo-tag").value = contact.photo_tag || contact.display_name || "";
   document.getElementById("edit-is-self").checked = Boolean(contact.is_self);
 
+  const conflictsBox = document.getElementById("edit-conflicts-box");
+  if (conflictsBox) {
+    const conflicts = contact.conflicts || [];
+    if (conflicts.length) {
+      const fieldToInputId = {
+        display_name: "edit-display-name",
+        given_name: "edit-given-name",
+        middle_name: "edit-middle-name",
+        family_name: "edit-family-name",
+        nickname: "edit-nickname",
+        photo_tag: "edit-photo-tag",
+      };
+      conflictsBox.innerHTML = conflicts
+        .map((cf) => {
+          const inputId = fieldToInputId[cf.field];
+          const currentVal = inputId ? (document.getElementById(inputId)?.value || "").trim() : "";
+          return `
+          <div class="item-box conflict" data-conflict-group="${escapeHtml(cf.field)}">
+            <strong><span class="badge conflict">${escapeHtml(cf.field)}</span> ${escapeHtml(cf.message)}</strong>
+            <div class="conflict-actions">
+              ${(cf.values || [])
+                .map((val) => {
+                  const isActive = currentVal === String(val).trim();
+                  return inputId
+                    ? `<button type="button" class="conflict-pick-btn ${isActive ? "active" : ""}" data-conflict-field="${escapeHtml(cf.field)}" data-pick-field="${escapeHtml(inputId)}" data-pick-value="${escapeHtml(val)}">${isActive ? "✓ " : ""}Use "${escapeHtml(val)}"</button>`
+                    : `<span class="badge">${escapeHtml(val)}</span>`;
+                })
+                .join("")}
+            </div>
+          </div>`;
+        })
+        .join("");
+
+      conflictsBox.querySelectorAll("[data-pick-field]").forEach((btn) => {
+        btn.addEventListener("click", (event) => {
+          event.preventDefault();
+          const fieldName = btn.getAttribute("data-conflict-field");
+          const inputId = btn.getAttribute("data-pick-field");
+          const chosen = btn.getAttribute("data-pick-value") || "";
+          const inp = document.getElementById(inputId);
+          if (inp) {
+            inp.value = chosen;
+            inp.classList.add("input-highlight");
+            setTimeout(() => inp.classList.remove("input-highlight"), 1200);
+            inp.focus();
+          }
+          // Update active checkmark state across this conflict group's buttons
+          conflictsBox.querySelectorAll(`[data-conflict-field="${fieldName}"]`).forEach((other) => {
+            const val = other.getAttribute("data-pick-value") || "";
+            const selected = other === btn;
+            other.classList.toggle("active", selected);
+            other.textContent = `${selected ? "✓ " : ""}Use "${val}"`;
+          });
+          showModalToast(`Selected "${chosen}" for ${fieldName} — click Save & Mark Curated to apply.`);
+        });
+      });
+      conflictsBox.hidden = false;
+    } else {
+      conflictsBox.hidden = true;
+      conflictsBox.innerHTML = "";
+    }
+  }
+
   const mergeSelect = document.getElementById("merge-source-select");
   if (mergeSelect) {
     const others = state.dataset.contacts
       .filter((c) => c.id !== contactId)
-      .sort((a, b) => a.display_name.localeCompare(b.display_name));
+      .sort((a, b) => String(a.display_name || "").localeCompare(String(b.display_name || "")));
     mergeSelect.innerHTML =
       `<option value="">Select duplicate contact…</option>` +
       others
@@ -633,8 +733,9 @@ function openContactEditor(contactId) {
   if (mergeBtn) mergeBtn.disabled = !state.writable;
   if (mergeSelect) mergeSelect.disabled = !state.writable;
 
-  card.hidden = false;
-  card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  modal.hidden = false;
+  document.body.classList.add("modal-open");
+  document.getElementById("edit-display-name").focus();
 }
 
 async function handleMergeContact() {
@@ -659,7 +760,7 @@ async function handleMergeContact() {
     openContactEditor(targetId);
     showToast("Merged duplicate contact into rules/overrides/identity_map.local.json and rebuilt database.");
   } catch (err) {
-    showToast(`Merge failed: ${err.message}`, true);
+    showModalToast(`Merge failed: ${err.message}`, true);
   }
 }
 
@@ -688,11 +789,15 @@ async function saveContactEditor() {
       : [givenName, middleName, familyName].filter(Boolean).join(" "));
 
   if (!computedDisplay) {
-    showToast("Display name or given/family name is required.", true);
+    showModalToast("Display name or given/family name is required.", true);
     return;
   }
 
+  const currentStatus = getContactStatus(contact);
+  const nextStatus = currentStatus === "candidate" || currentStatus === "discovered" ? "curated" : currentStatus;
+
   const updatePayload = {
+    status: nextStatus,
     display_name: computedDisplay,
     given_name: givenName,
     middle_name: middleName,
@@ -711,22 +816,40 @@ async function saveContactEditor() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updatePayload),
       });
+      if (res.merged_into_self) {
+        closeContactEditor();
+        await refreshAllViews();
+        showToast(
+          `Consolidated into your single 'Me' record (${(res.contact?.emails || []).length} linked emails).`
+        );
+        return;
+      }
       Object.assign(contact, res.contact);
-      showToast(`Saved structured name & aliases for ${contact.display_name} locally.`);
+      showToast(
+        currentStatus !== nextStatus
+          ? `Saved ${contact.display_name} and promoted status to curated.`
+          : `Saved structured name & aliases for ${contact.display_name} locally.`
+      );
     } catch (err) {
-      showToast(`Failed to save name: ${err.message}`, true);
+      showModalToast(`Failed to save name: ${err.message}`, true);
       return;
     }
   } else {
     Object.assign(contact, updatePayload);
-    showToast(`Browser-only preview updated for ${contact.display_name} (demo mode).`);
+    state.statusOverrides.set(contact.id, nextStatus);
+    showToast(
+      currentStatus !== nextStatus
+        ? `Preview updated: ${contact.display_name} promoted to curated (demo mode).`
+        : `Browser-only preview updated for ${contact.display_name} (demo mode).`
+    );
   }
 
-  document.getElementById("contact-editor-card").hidden = true;
-  state.editingContactId = null;
+  closeContactEditor();
   renderOverview();
   renderContacts();
+  await renderAudit();
   renderGraph();
+  await renderStats();
   if (state.selectedNodeId === contact.id) {
     renderGraphDetail();
   }
@@ -1184,9 +1307,13 @@ function wireNavigation() {
   });
   document.getElementById("edit-save-btn")?.addEventListener("click", saveContactEditor);
   document.getElementById("merge-contact-btn")?.addEventListener("click", handleMergeContact);
-  document.getElementById("edit-cancel-btn")?.addEventListener("click", () => {
-    document.getElementById("contact-editor-card").hidden = true;
-    state.editingContactId = null;
+  document.getElementById("edit-cancel-btn")?.addEventListener("click", closeContactEditor);
+  document.getElementById("edit-close-btn")?.addEventListener("click", closeContactEditor);
+  document.getElementById("contact-editor-modal")?.addEventListener("click", (event) => {
+    if (event.target.id === "contact-editor-modal") closeContactEditor();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && state.editingContactId) closeContactEditor();
   });
 }
 

@@ -95,6 +95,139 @@ def apply_curation_decisions(
             contact["is_self"] = override["is_self"]
 
 
+def consolidate_self_contacts(
+    contacts: list[dict[str, Any]],
+    edges: list[dict[str, Any]],
+    ref_dt: datetime,
+    high_days: int,
+    medium_days: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Ensure at most one canonical `is_self` contact exists, merging emails and flagging conflicts."""
+    self_contacts = [c for c in contacts if c.get("is_self")]
+    if len(self_contacts) <= 1:
+        return contacts, edges
+
+    # Prefer the most complete / most active record as primary
+    def rank_key(c: dict[str, Any]) -> tuple[int, int, int, str]:
+        has_struct = 1 if (c.get("given_name") or "").strip() or (c.get("family_name") or "").strip() else 0
+        has_curated = 1 if c.get("status") == "curated" else 0
+        return (has_struct, has_curated, int(c.get("interaction_count") or 0), c.get("id", ""))
+
+    ordered_self = sorted(self_contacts, key=rank_key, reverse=True)
+    primary = dict(ordered_self[0])
+    primary["emails"] = list(primary.get("emails") or [])
+    primary["phones"] = list(primary.get("phones") or [])
+    primary["aliases"] = list(primary.get("aliases") or [])
+    primary["sources"] = list(primary.get("sources") or [])
+    primary["tags"] = list(primary.get("tags") or [])
+    primary["sync_targets"] = list(primary.get("sync_targets") or [])
+    primary["conflicts"] = list(primary.get("conflicts") or [])
+    primary["status"] = "curated"
+    primary["is_self"] = True
+
+    absorbed_ids = {c["id"] for c in ordered_self[1:]}
+    emails_set = {str(e).strip().lower() for e in primary["emails"] if str(e).strip()}
+    phone_keys = {normalize_phone_key(str(p)) for p in primary["phones"] if str(p).strip()}
+    alias_keys = {str(a).strip().lower() for a in primary["aliases"] if str(a).strip()}
+    disp_low = str(primary.get("display_name") or "").strip().lower()
+
+    def add_alias(val: Any) -> None:
+        cleaned = str(val or "").strip()
+        if cleaned and cleaned.lower() != disp_low and cleaned.lower() not in alias_keys:
+            alias_keys.add(cleaned.lower())
+            primary["aliases"].append(cleaned)
+
+    conflict_fields = ("display_name", "given_name", "middle_name", "family_name", "nickname", "photo_tag")
+    field_values: dict[str, list[str]] = {
+        f: [str(primary.get(f) or "").strip()] if str(primary.get(f) or "").strip() else []
+        for f in conflict_fields
+    }
+
+    for other in ordered_self[1:]:
+        for em in other.get("emails") or []:
+            norm = str(em).strip().lower()
+            if norm and norm not in emails_set:
+                emails_set.add(norm)
+        for ph in other.get("phones") or []:
+            s = str(ph).strip()
+            k = normalize_phone_key(s)
+            if s and k and k not in phone_keys:
+                phone_keys.add(k)
+                primary["phones"].append(s)
+        add_alias(other.get("display_name"))
+        add_alias(other.get("nickname"))
+        for a in other.get("aliases") or []:
+            add_alias(a)
+        primary["sources"] = sorted(set(primary["sources"]) | set(other.get("sources") or []))
+        primary["tags"] = sorted((set(primary["tags"]) | set(other.get("tags") or [])) - {"mbox-only"})
+        primary["sync_targets"] = sorted(set(primary["sync_targets"]) | set(other.get("sync_targets") or []))
+        primary["interaction_count"] = int(primary.get("interaction_count") or 0) + int(
+            other.get("interaction_count") or 0
+        )
+        other_last = str(other.get("last_interaction") or "")
+        if other_last > str(primary.get("last_interaction") or ""):
+            primary["last_interaction"] = other_last
+        primary["conflicts"].extend(other.get("conflicts") or [])
+
+        for f in conflict_fields:
+            ov = str(other.get(f) or "").strip()
+            if ov and ov not in field_values[f]:
+                field_values[f].append(ov)
+            if not primary.get(f) and ov:
+                primary[f] = ov
+
+    primary["emails"] = sorted(emails_set)
+    primary["warmth"] = compute_warmth(primary.get("last_interaction"), ref_dt, high_days, medium_days)
+
+    existing_conflict_fields = {cf.get("field") for cf in primary["conflicts"]}
+    for f, vals in field_values.items():
+        if len(vals) > 1 and f not in existing_conflict_fields:
+            primary["conflicts"].append(
+                {
+                    "field": f,
+                    "message": f"Conflicting '{f}' values across merged self records: {', '.join(vals)}.",
+                    "values": vals,
+                }
+            )
+
+    out_contacts: list[dict[str, Any]] = []
+    for c in contacts:
+        if c["id"] in absorbed_ids:
+            continue
+        out_contacts.append(primary if c["id"] == primary["id"] else c)
+
+    # Remap edges pointing to absorbed self IDs and drop self-loops
+    id_map = {aid: primary["id"] for aid in absorbed_ids}
+    edge_agg: dict[tuple[str, str], dict[str, Any]] = {}
+    for e in edges:
+        src = id_map.get(e["source"], e["source"])
+        dst = id_map.get(e["target"], e["target"])
+        if src == dst:
+            continue
+        key = tuple(sorted((src, dst)))
+        agg = edge_agg.setdefault(
+            key,
+            {"weight": 0.0, "channels": set(), "last_seen": "", "label": e.get("label", "")},
+        )
+        agg["weight"] = max(agg["weight"], float(e.get("weight") or 0.0))
+        agg["channels"].update(e.get("channels") or [])
+        if (e.get("last_seen") or "") > agg["last_seen"]:
+            agg["last_seen"] = e.get("last_seen") or ""
+
+    out_edges = [
+        {
+            "source": k[0],
+            "target": k[1],
+            "weight": round(v["weight"], 2),
+            "channels": sorted(v["channels"]),
+            "label": v["label"],
+            "last_seen": v["last_seen"],
+        }
+        for k, v in sorted(edge_agg.items())
+    ]
+    return out_contacts, out_edges
+
+
 def is_noise_email(addr: str, noise_prefixes: set[str]) -> bool:
     if "@" not in addr:
         return False
@@ -649,6 +782,16 @@ def build_curated(
     decisions = read_curation_decisions(state_dir / "curation-decisions.json")
     if decisions:
         apply_curation_decisions(contacts, decisions)
+
+    ref_dt = reference_date or datetime.now(timezone.utc)
+    warmth_cfg = rules["curation"].get("warmth_windows_days", {})
+    contacts, edges = consolidate_self_contacts(
+        contacts,
+        edges,
+        ref_dt=ref_dt,
+        high_days=int(warmth_cfg.get("high", 30)),
+        medium_days=int(warmth_cfg.get("medium", 120)),
+    )
 
     manifest_specs = [
         ("email", "email-manifest.json"),
