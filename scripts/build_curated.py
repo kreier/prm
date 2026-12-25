@@ -60,9 +60,12 @@ def apply_curation_decisions(
     contacts: list[dict[str, Any]],
     decisions: dict[str, dict[str, Any]],
 ) -> None:
-    """Apply saved status and sync_targets decisions onto resolved contacts."""
+    """Apply saved status, sync_targets, and structured name decisions onto resolved contacts."""
     valid_statuses = {"discovered", "candidate", "curated", "ignored"}
     valid_targets = {"iphone", "google", "carddav"}
+    valid_name_orders = {"given_family", "family_given"}
+    string_fields = ("display_name", "given_name", "middle_name", "family_name", "nickname", "photo_tag")
+
     for contact in contacts:
         override = decisions.get(contact["id"])
         if not isinstance(override, dict):
@@ -77,6 +80,19 @@ def apply_curation_decisions(
         # Never keep sync targets on non-curated contacts
         if contact["status"] != "curated":
             contact["sync_targets"] = []
+
+        for field in string_fields:
+            if field in override and isinstance(override[field], str):
+                cleaned = override[field].strip()
+                if field == "display_name" and not cleaned:
+                    continue
+                contact[field] = cleaned
+        if override.get("name_order") in valid_name_orders:
+            contact["name_order"] = override["name_order"]
+        if "aliases" in override and isinstance(override["aliases"], list):
+            contact["aliases"] = [str(a).strip() for a in override["aliases"] if str(a).strip()]
+        if "is_self" in override and isinstance(override["is_self"], bool):
+            contact["is_self"] = override["is_self"]
 
 
 def is_noise_email(addr: str, noise_prefixes: set[str]) -> bool:

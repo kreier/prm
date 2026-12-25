@@ -80,6 +80,56 @@
           </div>
         </div>
 
+        <div id="contact-editor-card" class="card" style="margin-top: 1rem;" hidden>
+          <h2>Edit Contact Name &amp; Identity Mapping</h2>
+          <p id="contact-editor-subtitle" class="muted">
+            Separate structured name fields, aliases, and one canonical <code>photo_tag</code> so names stay consistent across emails, vCards, and photo metadata (ADR-0009).
+          </p>
+          <div class="import-form">
+            <label class="field">
+              <span>Display Name</span>
+              <input id="edit-display-name" type="text" placeholder="e.g. Alice Rivera" />
+            </label>
+            <label class="field">
+              <span>Given Name</span>
+              <input id="edit-given-name" type="text" placeholder="e.g. Alice" />
+            </label>
+            <label class="field">
+              <span>Middle Name (optional)</span>
+              <input id="edit-middle-name" type="text" placeholder="Optional" />
+            </label>
+            <label class="field">
+              <span>Family Name</span>
+              <input id="edit-family-name" type="text" placeholder="e.g. Rivera" />
+            </label>
+            <label class="field">
+              <span>Name Order</span>
+              <select id="edit-name-order" class="status-select" style="padding: 0.45rem 0.65rem; font-size: 0.86rem;">
+                <option value="given_family">Given Middle Family (Western)</option>
+                <option value="family_given">Family Middle Given (Vietnamese / East Asian)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Aliases (comma-separated)</span>
+              <input id="edit-aliases" type="text" placeholder="e.g. Rivera, A. Rivera" />
+            </label>
+            <label class="field">
+              <span>Canonical Photo Tag</span>
+              <input id="edit-photo-tag" type="text" placeholder="e.g. Alice Rivera" />
+            </label>
+            <label class="field checkbox-field">
+              <span>
+                <input id="edit-is-self" type="checkbox" />
+                This contact is me (<code>is_self</code>)
+              </span>
+            </label>
+          </div>
+          <div class="import-actions" style="margin-top: 0.85rem;">
+            <button id="edit-save-btn" class="sync-btn on" type="button">Save Name &amp; Mapping</button>
+            <button id="edit-cancel-btn" class="sync-btn" type="button">Cancel</button>
+          </div>
+        </div>
+
         <div id="sync-diff-card" class="card" style="margin-top: 1rem;" hidden>
           <h2>iPhone Selective Sync Diff (Dry Run)</h2>
           <p id="sync-diff-subtitle" class="muted"></p>
@@ -130,6 +180,24 @@
             </div>
           </div>
           <div id="import-result-toast" class="toast" hidden></div>
+        </div>
+        <div class="card" style="margin-bottom: 1rem;">
+          <h2>Export Current State as JSON</h2>
+          <p class="muted">
+            Export deduplicated emails or your contact list for either one imported email account or all accounts combined.
+          </p>
+          <div class="import-form">
+            <label class="field">
+              <span>Scope / Email Account</span>
+              <select id="export-account-select" class="status-select" style="padding: 0.45rem 0.65rem; font-size: 0.86rem;">
+                <option value="">All accounts &amp; contacts</option>
+              </select>
+            </label>
+            <div class="import-actions">
+              <button id="export-emails-btn" class="sync-btn on" type="button">Export Emails (JSON)</button>
+              <button id="export-contacts-btn" class="sync-btn on" type="button">Export Contacts (JSON)</button>
+            </div>
+          </div>
         </div>
         <div class="two-col">
           <div class="card">

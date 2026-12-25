@@ -22,7 +22,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -31,12 +31,15 @@ if str(SCRIPT_DIR) not in sys.path:
 from audit_contacts import audit_contacts  # noqa: E402
 from build_curated import build_curated  # noqa: E402
 from build_index import build_sqlite_index  # noqa: E402
+from export_data import export_contacts_payload, export_emails_payload  # noqa: E402
 from export_sync import export_dry_run_sync  # noqa: E402
 from import_mbox import ingest_mbox_directory, is_mbox_file  # noqa: E402
 from rules_loader import active_rule_summaries, load_rule_set  # noqa: E402
 
 VALID_STATUSES = {"discovered", "candidate", "curated", "ignored"}
 VALID_SYNC_TARGETS = {"iphone", "google", "carddav"}
+VALID_NAME_ORDERS = {"given_family", "family_given"}
+NAME_STRING_FIELDS = ("display_name", "given_name", "middle_name", "family_name", "nickname", "photo_tag")
 CURATION_ROUTE_RE = re.compile(r"^/api/contacts/([A-Za-z0-9_-]+)/curation$")
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 MAX_UPLOAD_BYTES = 512 * 1024 * 1024  # 512 MiB per uploaded mbox file
@@ -232,6 +235,42 @@ def apply_contact_curation_update(
     target_contact["status"] = new_status
     target_contact["sync_targets"] = cleaned_targets
 
+    decision_entry: dict[str, Any] = {
+        "status": new_status,
+        "sync_targets": cleaned_targets,
+    }
+
+    for field in NAME_STRING_FIELDS:
+        if field in payload:
+            if not isinstance(payload[field], str):
+                raise ValueError(f"{field} must be a string")
+            cleaned = payload[field].strip()
+            if field == "display_name" and not cleaned:
+                raise ValueError("display_name cannot be empty")
+            target_contact[field] = cleaned
+            decision_entry[field] = cleaned
+
+    if "name_order" in payload:
+        order = str(payload["name_order"]).strip()
+        if order not in VALID_NAME_ORDERS:
+            raise ValueError(f"Invalid name_order '{order}'")
+        target_contact["name_order"] = order
+        decision_entry["name_order"] = order
+
+    if "aliases" in payload:
+        raw_aliases = payload["aliases"]
+        if not isinstance(raw_aliases, list):
+            raise ValueError("aliases must be a list")
+        cleaned_aliases = [str(a).strip() for a in raw_aliases if str(a).strip()]
+        target_contact["aliases"] = cleaned_aliases
+        decision_entry["aliases"] = cleaned_aliases
+
+    if "is_self" in payload:
+        if not isinstance(payload["is_self"], bool):
+            raise ValueError("is_self must be a boolean")
+        target_contact["is_self"] = payload["is_self"]
+        decision_entry["is_self"] = payload["is_self"]
+
     summary = dataset.setdefault("summary", {})
     summary["contacts_total"] = len(contacts)
     summary["curated_count"] = sum(1 for c in contacts if c.get("status") == "curated")
@@ -253,10 +292,13 @@ def apply_contact_curation_update(
         decisions = json.loads(decisions_file.read_text(encoding="utf-8"))
         if not isinstance(decisions, dict):
             decisions = {}
-    decisions[contact_id] = {
-        "status": new_status,
-        "sync_targets": cleaned_targets,
-    }
+    existing = decisions.get(contact_id, {})
+    if isinstance(existing, dict):
+        merged_decision = dict(existing)
+        merged_decision.update(decision_entry)
+    else:
+        merged_decision = decision_entry
+    decisions[contact_id] = merged_decision
     _atomic_write_json(decisions_file, decisions)
     return target_contact
 
@@ -302,8 +344,20 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
             return empty_local_dataset(self._rules_dir)
         raise FileNotFoundError(f"Dataset file not found: {self._data_file}")
 
+    def _send_json_download(self, payload: Any, filename: str) -> None:
+        body = (json.dumps(payload, indent=2) + "\n").encode("utf-8")
+        safe_file = SAFE_NAME_RE.sub("-", filename).strip("-._") or "export.json"
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Disposition", f'attachment; filename="{safe_file}"')
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self) -> None:
-        parsed_path = urlparse(self.path).path
+        parsed_url = urlparse(self.path)
+        parsed_path = parsed_url.path
+        query_params = parse_qs(parsed_url.query)
 
         if parsed_path == "/api/dataset":
             try:
@@ -335,6 +389,29 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
             curation_rules = load_rule_set("curation", self._rules_dir)
             report = audit_contacts(data.get("contacts", []), curation_rules)
             self._send_json(200, report)
+            return
+
+        if parsed_path == "/api/export/emails":
+            if self._mode != "local_private":
+                self._send_json(403, {"error": "Email export endpoint is disabled in synthetic_demo mode."})
+                return
+            account = (query_params.get("account", [""])[0] or "").strip() or None
+            messages_path = self._repo_root / "data" / "parsed" / "email" / "messages.jsonl"
+            payload = export_emails_payload(messages_path, account=account)
+            slug = sanitize_account_subdir(account) if account else "all"
+            self._send_json_download(payload, f"prm-emails-{slug}.json")
+            return
+
+        if parsed_path == "/api/export/contacts":
+            if self._mode != "local_private":
+                self._send_json(403, {"error": "Contact export endpoint is disabled in synthetic_demo mode."})
+                return
+            account = (query_params.get("account", [""])[0] or "").strip() or None
+            data = self._load_active_dataset()
+            messages_path = self._repo_root / "data" / "parsed" / "email" / "messages.jsonl"
+            payload = export_contacts_payload(data.get("contacts", []), messages_path, account=account)
+            slug = sanitize_account_subdir(account) if account else "all"
+            self._send_json_download(payload, f"prm-contacts-{slug}.json")
             return
 
         super().do_GET()

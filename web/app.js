@@ -5,6 +5,7 @@ const state = {
   filter: "all",
   query: "",
   selectedNodeId: null,
+  editingContactId: null,
   iphoneOverrides: new Map(),
   statusOverrides: new Map(),
 };
@@ -219,8 +220,9 @@ function renderContacts() {
       return `
       <tr>
         <td>
-          <strong>${escapeHtml(c.display_name)}</strong><br/>
+          <strong>${escapeHtml(c.display_name)}</strong>${c.is_self ? ' <span class="badge curated">Me</span>' : ""}<br/>
           <span class="muted">${escapeHtml((c.emails || [])[0] || "No email")}${c.location ? " · " + escapeHtml(c.location) : ""}</span>
+          ${(c.aliases || []).length ? `<br/><span class="muted">Aliases: ${escapeHtml(c.aliases.join(", "))}</span>` : ""}
         </td>
         <td>
           <select class="status-select" data-status-select="${escapeHtml(c.id)}" aria-label="Status for ${escapeHtml(c.display_name)}">
@@ -232,13 +234,16 @@ function renderContacts() {
         <td>${(c.sources || []).map((s) => `<span class="badge">${escapeHtml(s)}</span>`).join("")}</td>
         <td><span class="badge ${escapeHtml(c.warmth || "low")}">${escapeHtml(c.warmth || "low")}</span> (${escapeHtml(c.interaction_count || 0)})</td>
         <td>
-          <button
-            class="sync-btn ${synced ? "on" : ""}"
-            data-toggle-iphone="${escapeHtml(c.id)}"
-            ${canToggle ? "" : "disabled title='Promote contact to curated first'"}
-          >
-            ${synced ? "Opted In" : "PRM Only"}
-          </button>
+          <div class="row-actions">
+            <button
+              class="sync-btn ${synced ? "on" : ""}"
+              data-toggle-iphone="${escapeHtml(c.id)}"
+              ${canToggle ? "" : "disabled title='Promote contact to curated first'"}
+            >
+              ${synced ? "Opted In" : "PRM Only"}
+            </button>
+            <button class="sync-btn" data-edit-contact="${escapeHtml(c.id)}" type="button">Edit Name</button>
+          </div>
         </td>
         <td>${conflicts ? `<span class="badge conflict">${conflicts} conflict${conflicts > 1 ? "s" : ""}</span>` : "<span class='muted'>OK</span>"}</td>
       </tr>`;
@@ -251,6 +256,12 @@ function renderContacts() {
       const contact = state.dataset.contacts.find((c) => c.id === id);
       if (!contact) return;
       persistCurationChange(contact, getContactStatus(contact), !isIphoneSynced(contact));
+    });
+  });
+
+  tbody.querySelectorAll("[data-edit-contact]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      openContactEditor(btn.getAttribute("data-edit-contact"));
     });
   });
 
@@ -542,6 +553,172 @@ function updateImportControls() {
   }
 }
 
+function openContactEditor(contactId) {
+  const contact = state.dataset.contacts.find((c) => c.id === contactId);
+  if (!contact) return;
+  state.editingContactId = contactId;
+
+  const card = document.getElementById("contact-editor-card");
+  document.getElementById("contact-editor-subtitle").textContent =
+    `Editing ${contact.display_name} (${(contact.emails || [])[0] || contact.id}) — changes persist locally across rebuilds.`;
+  document.getElementById("edit-display-name").value = contact.display_name || "";
+  document.getElementById("edit-given-name").value = contact.given_name || "";
+  document.getElementById("edit-middle-name").value = contact.middle_name || "";
+  document.getElementById("edit-family-name").value = contact.family_name || "";
+  document.getElementById("edit-name-order").value = contact.name_order || "given_family";
+  document.getElementById("edit-aliases").value = (contact.aliases || []).join(", ");
+  document.getElementById("edit-photo-tag").value = contact.photo_tag || contact.display_name || "";
+  document.getElementById("edit-is-self").checked = Boolean(contact.is_self);
+  card.hidden = false;
+  card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function saveContactEditor() {
+  const contact = state.dataset.contacts.find((c) => c.id === state.editingContactId);
+  if (!contact) return;
+
+  const displayName = document.getElementById("edit-display-name").value.trim();
+  const givenName = document.getElementById("edit-given-name").value.trim();
+  const middleName = document.getElementById("edit-middle-name").value.trim();
+  const familyName = document.getElementById("edit-family-name").value.trim();
+  const nameOrder = document.getElementById("edit-name-order").value;
+  const aliases = document
+    .getElementById("edit-aliases")
+    .value.split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const photoTag = document.getElementById("edit-photo-tag").value.trim();
+  const isSelf = document.getElementById("edit-is-self").checked;
+
+  const computedDisplay =
+    displayName ||
+    (nameOrder === "family_given"
+      ? [familyName, middleName, givenName].filter(Boolean).join(" ")
+      : [givenName, middleName, familyName].filter(Boolean).join(" "));
+
+  if (!computedDisplay) {
+    showToast("Display name or given/family name is required.", true);
+    return;
+  }
+
+  const updatePayload = {
+    display_name: computedDisplay,
+    given_name: givenName,
+    middle_name: middleName,
+    family_name: familyName,
+    name_order: nameOrder,
+    aliases,
+    photo_tag: photoTag || computedDisplay,
+    is_self: isSelf,
+  };
+
+  if (state.writable) {
+    try {
+      const res = await fetchJson(`/api/contacts/${encodeURIComponent(contact.id)}/curation`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updatePayload),
+      });
+      Object.assign(contact, res.contact);
+      showToast(`Saved structured name & aliases for ${contact.display_name} locally.`);
+    } catch (err) {
+      showToast(`Failed to save name: ${err.message}`, true);
+      return;
+    }
+  } else {
+    Object.assign(contact, updatePayload);
+    showToast(`Browser-only preview updated for ${contact.display_name} (demo mode).`);
+  }
+
+  document.getElementById("contact-editor-card").hidden = true;
+  state.editingContactId = null;
+  renderOverview();
+  renderContacts();
+  renderGraph();
+  if (state.selectedNodeId === contact.id) {
+    renderGraphDetail();
+  }
+}
+
+function triggerJsonDownload(payload, filename) {
+  const blob = new Blob([JSON.stringify(payload, null, 2) + "\n"], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function populateExportAccountSelect() {
+  const select = document.getElementById("export-account-select");
+  if (!select) return;
+  const previous = select.value;
+  const accounts = Array.from(
+    new Set(
+      (state.dataset.ingestion_runs || [])
+        .map((r) => (r.account || "").trim())
+        .filter(Boolean)
+    )
+  ).sort();
+
+  select.innerHTML =
+    `<option value="">All accounts &amp; contacts</option>` +
+    accounts.map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("");
+  if (accounts.includes(previous)) {
+    select.value = previous;
+  }
+}
+
+async function handleExportJson(kind) {
+  const select = document.getElementById("export-account-select");
+  const account = (select?.value || "").trim();
+  const slug = account ? account.toLowerCase().replace(/[^a-z0-9._-]+/g, "-") : "all";
+
+  if (state.writable) {
+    const query = account ? `?account=${encodeURIComponent(account)}` : "";
+    const url = `/api/export/${kind}${query}`;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      triggerJsonDownload(data, `prm-${kind}-${slug}.json`);
+      showImportToast(`Exported ${data.count ?? 0} ${kind} record(s) to prm-${kind}-${slug}.json.`);
+    } catch (err) {
+      showImportToast(`Export failed: ${err.message}`, true);
+    }
+    return;
+  }
+
+  // Safe synthetic demo fallback for GitHub Pages / read-only preview
+  const payload =
+    kind === "contacts"
+      ? {
+          version: 1,
+          exported_at: new Date().toISOString(),
+          scope: account ? "account" : "all",
+          account: account || null,
+          count: state.dataset.contacts.length,
+          contacts: state.dataset.contacts,
+        }
+      : {
+          version: 1,
+          exported_at: new Date().toISOString(),
+          scope: account ? "account" : "all",
+          account: account || null,
+          count: 0,
+          notice: "Synthetic demo mode does not store raw email messages; use --local to export real emails.",
+          messages: [],
+        };
+  triggerJsonDownload(payload, `prm-demo-${kind}-${slug}.json`);
+  showImportToast(`Downloaded demo ${kind} JSON preview.`);
+}
+
 async function refreshAllViews() {
   state.dataset = await loadDataset();
   state.statusOverrides.clear();
@@ -552,6 +729,7 @@ async function refreshAllViews() {
   await renderAudit();
   renderGraph();
   renderImports();
+  populateExportAccountSelect();
   updateImportControls();
 }
 
@@ -715,6 +893,13 @@ function wireNavigation() {
   document.getElementById("dry-run-sync-btn").addEventListener("click", runDryRunSync);
   document.getElementById("import-upload-btn")?.addEventListener("click", handleUploadMbox);
   document.getElementById("import-scan-btn")?.addEventListener("click", handleScanMboxFolder);
+  document.getElementById("export-emails-btn")?.addEventListener("click", () => handleExportJson("emails"));
+  document.getElementById("export-contacts-btn")?.addEventListener("click", () => handleExportJson("contacts"));
+  document.getElementById("edit-save-btn")?.addEventListener("click", saveContactEditor);
+  document.getElementById("edit-cancel-btn")?.addEventListener("click", () => {
+    document.getElementById("contact-editor-card").hidden = true;
+    state.editingContactId = null;
+  });
 }
 
 async function init() {

@@ -14,6 +14,7 @@ This directory records the key architectural decisions for `prm`, their context,
 | [0006](0006-photo-face-clustering-and-geolocation-privacy.md) | Local Photo Face-Cluster Sidecars and Geolocation Privacy | Accepted | 2026-12-25 |
 | [0007](0007-messaging-importers-whatsapp-zalo-viber.md) | Adapter-Per-Platform Messaging Ingestion (WhatsApp, Zalo, Viber) | Accepted | 2026-12-25 |
 | [0008](0008-agentic-repository-and-ci-guardrails.md) | Agentic Repository Structure and CI Guardrails | Accepted | 2026-12-25 |
+| [0009](0009-canonical-names-and-identity-mapping.md) | Canonical IDs, Structured Multilingual Names, and Alias Mapping | Proposed | 2026-12-25 |
 
 ## How to Add a New ADR
 

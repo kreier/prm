@@ -47,7 +47,14 @@ def _escape_vcard(value: str) -> str:
     )
 
 
-def _format_n_field(display_name: str) -> str:
+def _format_n_field(contact: dict[str, Any]) -> str:
+    family = (contact.get("family_name") or "").strip()
+    given = (contact.get("given_name") or "").strip()
+    middle = (contact.get("middle_name") or "").strip()
+    if family or given or middle:
+        return f"{_escape_vcard(family)};{_escape_vcard(given)};{_escape_vcard(middle)};;"
+
+    display_name = contact.get("display_name", "")
     parts = display_name.strip().split()
     if len(parts) >= 2:
         given = " ".join(parts[:-1])
@@ -66,7 +73,9 @@ def render_vcard(contact: dict[str, Any], uid: str | None = None, preserved_note
         lines.append(f"UID:{_escape_vcard(uid)}")
     name = contact.get("display_name", "Unnamed Contact")
     lines.append(f"FN:{_escape_vcard(name)}")
-    lines.append(f"N:{_format_n_field(name)}")
+    lines.append(f"N:{_format_n_field(contact)}")
+    if contact.get("nickname"):
+        lines.append(f"NICKNAME:{_escape_vcard(contact['nickname'])}")
 
     for em in contact.get("emails") or []:
         lines.append(f"EMAIL;TYPE=INTERNET:{em.strip()}")

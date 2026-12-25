@@ -16,6 +16,20 @@
   "properties": {
     "id": { "type": "string", "minLength": 1 },
     "display_name": { "type": "string", "minLength": 1 },
+    "given_name": { "type": "string" },
+    "middle_name": { "type": "string" },
+    "family_name": { "type": "string" },
+    "nickname": { "type": "string" },
+    "name_order": {
+      "type": "string",
+      "enum": ["given_family", "family_given"]
+    },
+    "aliases": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "photo_tag": { "type": "string" },
+    "is_self": { "type": "boolean" },
     "status": {
       "type": "string",
       "enum": ["discovered", "candidate", "curated", "ignored"]

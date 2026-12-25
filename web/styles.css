@@ -393,6 +393,20 @@ th {
   gap: 0.5rem;
 }
 
+.checkbox-field span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
 #graph-svg {
   width: 100%;
   height: auto;
