@@ -45,7 +45,8 @@
         "properties": {
           "file": { "type": "string" },
           "file_sha256": { "type": "string" },
-          "index": { "type": "integer", "minimum": 0 }
+          "index": { "type": "integer", "minimum": 0 },
+          "account": { "type": "string" }
         }
       }
     }

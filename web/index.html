@@ -110,6 +110,27 @@
       </section>
 
       <section id="view-imports" class="view" role="tabpanel">
+        <div class="card" style="margin-bottom: 1rem;">
+          <h2>Import MBOX Archives (Including Files Without <code>.mbox</code> Extension)</h2>
+          <p id="mbox-import-note" class="muted">
+            Select one or more mbox backup files (including extensionless Thunderbird/mail folders like <code>INBOX</code> or <code>Sent</code>) or scan <code>data/raw/email/</code>. Files are validated by their leading <code>From </code> header, stored immutably in <code>data/raw/email/</code>, and deduplicated across runs.
+          </p>
+          <div class="import-form">
+            <label class="field">
+              <span>Account label (optional)</span>
+              <input id="import-account-input" type="text" placeholder="e.g. legacy-account@example.com" />
+            </label>
+            <label class="field">
+              <span>Backup files (extensionless mbox supported)</span>
+              <input id="import-mbox-files" type="file" multiple />
+            </label>
+            <div class="import-actions">
+              <button id="import-upload-btn" class="sync-btn on" type="button">Upload &amp; Import Selected</button>
+              <button id="import-scan-btn" class="sync-btn" type="button">Scan data/raw/email/ &amp; Rebuild</button>
+            </div>
+          </div>
+          <div id="import-result-toast" class="toast" hidden></div>
+        </div>
         <div class="two-col">
           <div class="card">
             <h2>Incremental Ingestion Runs</h2>

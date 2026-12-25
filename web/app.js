@@ -514,13 +514,143 @@ function renderGraphDetail() {
       .join("")}`;
 }
 
+function showImportToast(message, isError = false) {
+  const el = document.getElementById("import-result-toast");
+  if (!el) return;
+  el.textContent = message;
+  el.className = isError ? "toast error" : "toast";
+  el.hidden = false;
+}
+
+function updateImportControls() {
+  const uploadBtn = document.getElementById("import-upload-btn");
+  const scanBtn = document.getElementById("import-scan-btn");
+  const fileInput = document.getElementById("import-mbox-files");
+  const accountInput = document.getElementById("import-account-input");
+  const note = document.getElementById("mbox-import-note");
+  if (!uploadBtn || !scanBtn) return;
+
+  const enabled = state.writable;
+  uploadBtn.disabled = !enabled;
+  scanBtn.disabled = !enabled;
+  if (fileInput) fileInput.disabled = !enabled;
+  if (accountInput) accountInput.disabled = !enabled;
+
+  if (!enabled && note) {
+    note.innerHTML =
+      "Read-only demo mode. To import real mbox backups (including extensionless files) from the web UI, restart locally with <code>python3 scripts/serve_local.py --local</code>.";
+  }
+}
+
+async function refreshAllViews() {
+  state.dataset = await loadDataset();
+  state.statusOverrides.clear();
+  state.iphoneOverrides.clear();
+  document.getElementById("dataset-notice").textContent = state.dataset.notice || "";
+  renderOverview();
+  renderContacts();
+  await renderAudit();
+  renderGraph();
+  renderImports();
+  updateImportControls();
+}
+
+async function handleUploadMbox() {
+  const fileInput = document.getElementById("import-mbox-files");
+  const accountInput = document.getElementById("import-account-input");
+  const uploadBtn = document.getElementById("import-upload-btn");
+  const files = Array.from(fileInput?.files || []);
+  const account = (accountInput?.value || "").trim();
+
+  if (!state.writable) {
+    showImportToast("Start the server with --local to import mbox files.", true);
+    return;
+  }
+  if (!files.length) {
+    showImportToast("Select at least one mbox backup file first.", true);
+    return;
+  }
+
+  uploadBtn.disabled = true;
+  let totalAdded = 0;
+  let totalDupes = 0;
+  let skipped = 0;
+  const savedNames = [];
+
+  try {
+    for (const file of files) {
+      showImportToast(`Importing ${file.name} (${Math.round(file.size / 1024)} KB)…`);
+      const res = await fetch("/api/import/mbox/upload", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "X-PRM-Filename": encodeURIComponent(file.name),
+          "X-PRM-Account": encodeURIComponent(account),
+        },
+        body: file,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(`${file.name}: ${data.error || "HTTP " + res.status}`);
+      }
+      totalAdded += data.import?.new_unique_added || 0;
+      totalDupes += data.import?.duplicates_merged || 0;
+      skipped += data.import?.files_skipped || 0;
+      savedNames.push(data.saved_as || file.name);
+    }
+    fileInput.value = "";
+    await refreshAllViews();
+    showImportToast(
+      `Imported ${savedNames.length} file(s) (${savedNames.join(", ")}): ${totalAdded} new unique, ${totalDupes} duplicates merged, ${skipped} skipped.`
+    );
+  } catch (err) {
+    showImportToast(`Import failed: ${err.message}`, true);
+  } finally {
+    uploadBtn.disabled = !state.writable;
+  }
+}
+
+async function handleScanMboxFolder() {
+  const accountInput = document.getElementById("import-account-input");
+  const scanBtn = document.getElementById("import-scan-btn");
+  const account = (accountInput?.value || "").trim();
+
+  if (!state.writable) {
+    showImportToast("Start the server with --local to scan data/raw/email/.", true);
+    return;
+  }
+
+  scanBtn.disabled = true;
+  try {
+    showImportToast("Scanning data/raw/email/ (including extensionless mbox files)…");
+    const data = await fetchJson("/api/import/mbox/scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ account }),
+    });
+    await refreshAllViews();
+    const imp = data.import || {};
+    showImportToast(
+      `Scan complete: ${imp.files_processed || 0} processed, ${imp.files_skipped || 0} skipped, ${imp.new_unique_added || 0} new unique, ${imp.duplicates_merged || 0} duplicates merged.`
+    );
+  } catch (err) {
+    showImportToast(`Scan failed: ${err.message}`, true);
+  } finally {
+    scanBtn.disabled = !state.writable;
+  }
+}
+
 function renderImports() {
   document.getElementById("ingestion-list").innerHTML = (state.dataset.ingestion_runs || [])
     .map(
       (r) => `
       <div class="item-box">
         <strong>${escapeHtml(r.file)}</strong>
-        <div>Channel: <span class="badge">${escapeHtml(r.channel)}</span> Status: <span class="badge curated">${escapeHtml(r.status)}</span></div>
+        <div>
+          Channel: <span class="badge">${escapeHtml(r.channel)}</span>
+          ${r.account ? `Account: <span class="badge candidate">${escapeHtml(r.account)}</span>` : ""}
+          Status: <span class="badge curated">${escapeHtml(r.status)}</span>
+        </div>
         <div class="muted" style="margin: 0.25rem 0 0;">
           Seen: ${escapeHtml(r.messages_seen)} · New unique: ${escapeHtml(r.new_unique_added)} · Duplicates merged: ${escapeHtml(r.duplicates_merged)}
         </div>
@@ -583,18 +713,14 @@ function wireNavigation() {
   });
 
   document.getElementById("dry-run-sync-btn").addEventListener("click", runDryRunSync);
+  document.getElementById("import-upload-btn")?.addEventListener("click", handleUploadMbox);
+  document.getElementById("import-scan-btn")?.addEventListener("click", handleScanMboxFolder);
 }
 
 async function init() {
   wireNavigation();
   try {
-    state.dataset = await loadDataset();
-    document.getElementById("dataset-notice").textContent = state.dataset.notice || "";
-    renderOverview();
-    renderContacts();
-    await renderAudit();
-    renderGraph();
-    renderImports();
+    await refreshAllViews();
   } catch (err) {
     const banner = document.getElementById("mode-banner");
     banner.textContent = `Dataset error: ${err.message}`;

@@ -490,16 +490,17 @@ def build_curated(
         manifest = read_manifest(state_dir / manifest_name)
         for filename, meta in sorted(manifest.get("files", {}).items()):
             dupes = meta.get("duplicates_merged", 0)
-            ingestion_runs.append(
-                {
-                    "file": filename,
-                    "channel": channel,
-                    "messages_seen": meta.get("messages_seen", 0),
-                    "new_unique_added": meta.get("new_unique_added", 0),
-                    "duplicates_merged": dupes,
-                    "status": "deduplicated" if dupes > 0 else "ingested",
-                }
-            )
+            run_entry: dict[str, Any] = {
+                "file": filename,
+                "channel": channel,
+                "messages_seen": meta.get("messages_seen", 0),
+                "new_unique_added": meta.get("new_unique_added", 0),
+                "duplicates_merged": dupes,
+                "status": "deduplicated" if dupes > 0 else "ingested",
+            }
+            if meta.get("account"):
+                run_entry["account"] = meta["account"]
+            ingestion_runs.append(run_entry)
 
     now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     summary = {

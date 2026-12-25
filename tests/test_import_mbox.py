@@ -7,7 +7,13 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from import_mbox import ingest_mbox_directory  # noqa: E402
+from import_mbox import ingest_mbox_directory, is_mbox_file  # noqa: E402
+from serve_local import (  # noqa: E402
+    empty_local_dataset,
+    run_mbox_import_and_rebuild,
+    sanitize_upload_filename,
+    store_raw_mbox_file,
+)
 
 
 class TestImportMbox(unittest.TestCase):
@@ -70,6 +76,106 @@ class TestImportMbox(unittest.TestCase):
             self.assertEqual(stats2["new_unique_added"], 2)
             self.assertEqual(stats2["duplicates_merged"], 2)
             self.assertEqual(stats2["total_unique_records"], 5)
+
+    def test_extensionless_mbox_and_account_provenance(self):
+        sample_mbox = (REPO_ROOT / "examples" / "raw" / "email" / "sample-archive-1.mbox").read_text(
+            encoding="utf-8"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            raw_dir = Path(tmp) / "raw"
+            acct_dir = raw_dir / "legacy-account"
+            acct_dir.mkdir(parents=True)
+            # Extensionless Thunderbird-style mail folder
+            (acct_dir / "INBOX").write_text(sample_mbox, encoding="utf-8")
+            # Non-mbox sidecars that MUST be ignored
+            (acct_dir / "INBOX.msf").write_text("// index file\n", encoding="utf-8")
+            (acct_dir / ".gitkeep").write_text("", encoding="utf-8")
+            (acct_dir / "notes").write_text("just a plain note without mbox header\n", encoding="utf-8")
+
+            self.assertTrue(is_mbox_file(acct_dir / "INBOX"))
+            self.assertFalse(is_mbox_file(acct_dir / "INBOX.msf"))
+            self.assertFalse(is_mbox_file(acct_dir / ".gitkeep"))
+            self.assertFalse(is_mbox_file(acct_dir / "notes"))
+
+            out_dir = Path(tmp) / "parsed"
+            manifest_path = Path(tmp) / "manifest.json"
+            stats = ingest_mbox_directory(raw_dir, out_dir, manifest_path)
+            self.assertEqual(stats["files_processed"], 1)
+            self.assertEqual(stats["total_unique_records"], 3)
+
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertIn("legacy-account/INBOX", manifest["files"])
+            self.assertEqual(manifest["files"]["legacy-account/INBOX"]["account"], "legacy-account")
+
+            records = [
+                json.loads(line)
+                for line in (out_dir / "messages.jsonl").read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(records[0]["sources"][0]["account"], "legacy-account")
+
+    def test_upload_storage_sanitization_non_overwrite_and_rebuild(self):
+        sample1 = (REPO_ROOT / "examples" / "raw" / "email" / "sample-archive-1.mbox").read_text(
+            encoding="utf-8"
+        )
+        sample2 = (REPO_ROOT / "examples" / "raw" / "email" / "sample-archive-2.mbox").read_text(
+            encoding="utf-8"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = Path(tmp)
+            raw_email_dir = repo_root / "data" / "raw" / "email"
+            state_dir = repo_root / "data" / "state"
+            data_file = repo_root / "data" / "curated" / "dataset.json"
+            state_dir.mkdir(parents=True)
+
+            self.assertEqual(sanitize_upload_filename("../../INBOX"), "INBOX")
+
+            # Reject non-mbox content even with .mbox name
+            bad_tmp = state_dir / "bad.mbox"
+            bad_tmp.write_text("not an mbox archive\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                store_raw_mbox_file(bad_tmp, "bad.mbox", raw_email_dir, account="old@example.com")
+
+            # Upload extensionless file with account label
+            up1 = state_dir / "up1"
+            up1.write_text(sample1, encoding="utf-8")
+            saved1, existed1 = store_raw_mbox_file(up1, "INBOX", raw_email_dir, account="old@example.com")
+            self.assertFalse(existed1)
+            self.assertEqual(saved1.name, "INBOX")
+
+            # Same filename + same content -> reused, not duplicated
+            up1_dup = state_dir / "up1_dup"
+            up1_dup.write_text(sample1, encoding="utf-8")
+            saved1_dup, existed1_dup = store_raw_mbox_file(up1_dup, "INBOX", raw_email_dir, account="old@example.com")
+            self.assertTrue(existed1_dup)
+            self.assertEqual(saved1_dup, saved1)
+            up1_dup.unlink()
+
+            # Same filename + different content -> saved with hash suffix (never overwrites!)
+            up2 = state_dir / "up2"
+            up2.write_text(sample2, encoding="utf-8")
+            saved2, existed2 = store_raw_mbox_file(up2, "INBOX", raw_email_dir, account="old@example.com")
+            self.assertFalse(existed2)
+            self.assertNotEqual(saved2, saved1)
+            self.assertTrue(saved1.exists())
+
+            res = run_mbox_import_and_rebuild(
+                repo_root=repo_root,
+                rules_dir=REPO_ROOT / "rules",
+                data_file=data_file,
+                account="old@example.com",
+            )
+            self.assertEqual(res["import"]["total_unique_records"], 5)
+            self.assertEqual(res["import"]["duplicates_merged"], 2)
+            self.assertTrue(data_file.exists())
+
+            dataset = json.loads(data_file.read_text(encoding="utf-8"))
+            self.assertEqual(dataset["summary"]["unique_messages"], 5)
+            self.assertTrue(all(r.get("account") == "old@example.com" for r in dataset["ingestion_runs"]))
+
+            empty = empty_local_dataset(REPO_ROOT / "rules")
+            self.assertEqual(empty["dataset_mode"], "local_private")
+            self.assertEqual(empty["summary"]["unique_messages"], 0)
 
 
 if __name__ == "__main__":

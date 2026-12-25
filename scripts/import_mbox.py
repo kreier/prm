@@ -21,12 +21,77 @@ from pathlib import Path
 from typing import Any
 
 
+SKIP_NON_MBOX_SUFFIXES = {
+    ".msf",
+    ".md",
+    ".json",
+    ".jsonl",
+    ".sqlite",
+    ".sqlite3",
+    ".db",
+    ".db-wal",
+    ".db-shm",
+    ".duckdb",
+    ".zip",
+    ".gz",
+    ".tar",
+    ".idx",
+    ".plist",
+    ".csv",
+    ".vcf",
+    ".vcard",
+    ".eml",
+    ".emlx",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".heic",
+    ".pdf",
+    ".py",
+    ".js",
+    ".html",
+    ".css",
+}
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(65536), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def is_mbox_file(path: Path, *, allow_header_sniff: bool = True) -> bool:
+    """Return True if path is a .mbox archive or starts with an mbox `From ` line."""
+    if not path.is_file():
+        return False
+    if path.name.startswith("."):
+        return False
+    suffix = path.suffix.lower()
+    if suffix == ".mbox":
+        return True
+    if not allow_header_sniff or suffix in SKIP_NON_MBOX_SUFFIXES:
+        return False
+    try:
+        with path.open("rb") as handle:
+            for _ in range(8):
+                line = handle.readline(4096)
+                if not line:
+                    return False
+                if line.strip() == b"":
+                    continue
+                return line.startswith(b"From ")
+    except OSError:
+        return False
+    return False
+
+
+def discover_mbox_files(input_dir: Path) -> list[Path]:
+    """Recursively discover `.mbox` and extensionless mbox archives without modifying them."""
+    return sorted(p for p in input_dir.rglob("*") if is_mbox_file(p))
 
 
 def decode_header_value(raw: Any) -> str:
@@ -166,6 +231,8 @@ def ingest_mbox_directory(
     manifest_path: Path,
     snippet_max_chars: int = 240,
     include_body: bool = False,
+    account: str | None = None,
+    only_files: list[Path] | None = None,
 ) -> dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -174,7 +241,10 @@ def ingest_mbox_directory(
     records = load_existing_records(messages_path)
     manifest = load_manifest(manifest_path)
 
-    mbox_files = sorted(input_dir.glob("*.mbox"))
+    if only_files is not None:
+        mbox_files = sorted(p for p in only_files if is_mbox_file(p))
+    else:
+        mbox_files = discover_mbox_files(input_dir)
     now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     stats = {
         "files_processed": 0,
@@ -182,16 +252,29 @@ def ingest_mbox_directory(
         "new_unique_added": 0,
         "duplicates_merged": 0,
         "total_unique_records": len(records),
+        "processed_files": [],
+        "skipped_files": [],
     }
 
     for mbox_path in mbox_files:
         file_hash = sha256_file(mbox_path)
-        file_key = mbox_path.name
+        try:
+            file_key = mbox_path.relative_to(input_dir).as_posix()
+        except ValueError:
+            file_key = mbox_path.name
         existing_file_meta = manifest["files"].get(file_key)
 
         if existing_file_meta and existing_file_meta.get("sha256") == file_hash:
             stats["files_skipped"] += 1
+            stats["skipped_files"].append(file_key)
             continue
+
+        file_account = (account or "").strip()
+        if not file_account and mbox_path.parent != input_dir:
+            try:
+                file_account = mbox_path.parent.relative_to(input_dir).as_posix()
+            except ValueError:
+                file_account = ""
 
         messages_seen = 0
         new_added = 0
@@ -222,11 +305,13 @@ def ingest_mbox_directory(
                     compact_body,
                 )
 
-                source_ref = {
+                source_ref: dict[str, Any] = {
                     "file": file_key,
                     "file_sha256": file_hash,
                     "index": idx,
                 }
+                if file_account:
+                    source_ref["account"] = file_account
 
                 if canonical_id in records:
                     existing_sources = records[canonical_id].setdefault("sources", [])
@@ -263,7 +348,7 @@ def ingest_mbox_directory(
         finally:
             box.close()
 
-        manifest["files"][file_key] = {
+        manifest_entry: dict[str, Any] = {
             "sha256": file_hash,
             "size_bytes": mbox_path.stat().st_size,
             "messages_seen": messages_seen,
@@ -271,7 +356,11 @@ def ingest_mbox_directory(
             "duplicates_merged": dupes_merged,
             "ingested_at": now_iso,
         }
+        if file_account:
+            manifest_entry["account"] = file_account
+        manifest["files"][file_key] = manifest_entry
         stats["files_processed"] += 1
+        stats["processed_files"].append(file_key)
         stats["new_unique_added"] += new_added
         stats["duplicates_merged"] += dupes_merged
 
@@ -326,6 +415,12 @@ def main() -> int:
         action="store_true",
         help="Store full plain-text body locally in messages.jsonl.",
     )
+    parser.add_argument(
+        "--account",
+        type=str,
+        default=None,
+        help="Optional account label or legacy email tag stored as provenance.",
+    )
     args = parser.parse_args()
 
     if not args.input_dir.exists():
@@ -338,6 +433,7 @@ def main() -> int:
         manifest_path=args.manifest,
         snippet_max_chars=args.snippet_max_chars,
         include_body=args.include_body,
+        account=args.account,
     )
     print(json.dumps(stats, indent=2))
     return 0

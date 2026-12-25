@@ -58,7 +58,15 @@ python3 scripts/import_mbox.py \
 
 Re-run with the same or additional `.mbox` files to observe idempotent deduplication across overlapping backups.
 
-### 4. Run the Full Local Pipeline (Once You Add Private Exports to `data/raw/`)
+### 4. Run the Local Private Web UI (Upload & Import MBOX Including Extensionless Backups)
+
+```bash
+python3 scripts/serve_local.py --local
+```
+
+Open `http://127.0.0.1:8080` (or forward port `8080` over SSH), go to **Imports & Rules**, optionally add an account label, and upload extensionless mbox files (e.g., Thunderbird `INBOX`/`Sent` archives) or click **Scan `data/raw/email/` & Rebuild**. It starts cleanly even before your first import.
+
+### 5. Run the Local CLI Pipeline (Alternative)
 
 ```bash
 python3 scripts/import_mbox.py
@@ -69,10 +77,10 @@ python3 scripts/build_curated.py
 python3 scripts/audit_contacts.py
 python3 scripts/export_sync.py --target iphone
 python3 scripts/build_index.py --search "Lisbon"
-python3 scripts/serve_local.py --data-file data/curated/dataset.json
+python3 scripts/serve_local.py --local
 ```
 
-### 5. Run All Local Checks
+### 6. Run All Local Checks
 
 ```bash
 python3 scripts/check_privacy.py

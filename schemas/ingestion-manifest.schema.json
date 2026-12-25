@@ -21,7 +21,8 @@
           "messages_seen": { "type": "integer", "minimum": 0 },
           "new_unique_added": { "type": "integer", "minimum": 0 },
           "duplicates_merged": { "type": "integer", "minimum": 0 },
-          "ingested_at": { "type": "string" }
+          "ingested_at": { "type": "string" },
+          "account": { "type": "string" }
         }
       }
     }
