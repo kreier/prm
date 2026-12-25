@@ -5,6 +5,7 @@ const state = {
   filter: "all",
   query: "",
   selectedNodeId: null,
+  graphSort: "interactions",
   editingContactId: null,
   iphoneOverrides: new Map(),
   statusOverrides: new Map(),
@@ -257,6 +258,14 @@ async function persistCurationChange(contact, newStatus, newIphoneOptIn) {
 function renderContacts() {
   const rows = state.dataset.contacts.filter(matchesFilter);
   const tbody = document.getElementById("contacts-tbody");
+  const countEl = document.getElementById("contacts-count-summary");
+  if (countEl) {
+    const total = state.dataset.contacts.length;
+    countEl.textContent =
+      rows.length === total
+        ? `${total} contact${total === 1 ? "" : "s"}`
+        : `Showing ${rows.length} of ${total} contacts`;
+  }
 
   tbody.innerHTML = rows
     .map((c) => {
@@ -264,12 +273,29 @@ function renderContacts() {
       const synced = isIphoneSynced(c);
       const canToggle = status === "curated";
       const conflicts = (c.conflicts || []).length;
+      const emailCounts = c.email_counts || {};
+      const sortedEmails = [...(c.emails || [])].sort(
+        (a, b) => Number(emailCounts[b] || 0) - Number(emailCounts[a] || 0) || a.localeCompare(b)
+      );
+      const emailsHtml = sortedEmails.length
+        ? `<div class="email-list">${sortedEmails
+            .map((em) => {
+              const cnt = emailCounts[em] ?? emailCounts[em.toLowerCase()];
+              const countBadge =
+                typeof cnt === "number"
+                  ? ` <span class="badge" title="${cnt} email${cnt === 1 ? "" : "s"} linked to this address">${cnt}</span>`
+                  : "";
+              return `<span class="email-item">${escapeHtml(em)}${countBadge}</span>`;
+            })
+            .join("")}</div>`
+        : `<span class="muted">No email</span>`;
       return `
       <tr>
         <td>
-          <strong>${escapeHtml(c.display_name)}</strong>${c.nickname ? ` <span class="muted">(${escapeHtml(c.nickname)})</span>` : ""}${c.is_self ? ' <span class="badge curated">Me</span>' : ""}<br/>
-          <span class="muted">${escapeHtml((c.emails || [])[0] || "No email")}${(c.emails || []).length > 1 ? ` (+${c.emails.length - 1} more)` : ""}${c.location ? " · " + escapeHtml(c.location) : ""}</span>
-          ${(c.aliases || []).length ? `<br/><span class="muted">Aliases: ${escapeHtml(c.aliases.join(", "))}</span>` : ""}
+          <strong>${escapeHtml(c.display_name)}</strong>${c.nickname ? ` <span class="muted">(${escapeHtml(c.nickname)})</span>` : ""}${c.is_self ? ' <span class="badge curated">Me</span>' : ""}
+          ${c.location ? `<span class="muted"> · ${escapeHtml(c.location)}</span>` : ""}
+          ${emailsHtml}
+          ${(c.aliases || []).length ? `<span class="muted" style="font-size:0.8rem;">Aliases: ${escapeHtml(c.aliases.join(", "))}</span>` : ""}
         </td>
         <td>
           <select class="status-select" data-status-select="${escapeHtml(c.id)}" aria-label="Status for ${escapeHtml(c.display_name)}">
@@ -487,8 +513,21 @@ function renderGraph() {
   const svg = document.getElementById("graph-svg");
   const visibleContacts = state.dataset.contacts.filter((c) => {
     const st = getContactStatus(c);
-    return st !== "ignored" && st !== "discovered";
+    return Boolean(c.is_self) || (st !== "ignored" && st !== "discovered");
   });
+  const selfBtn = document.getElementById("graph-select-self-btn");
+  const selfContact = state.dataset.contacts.find((c) => c.is_self);
+  if (selfBtn) {
+    selfBtn.hidden = !selfContact;
+    selfBtn.onclick = selfContact
+      ? () => {
+          state.selectedNodeId = selfContact.id;
+          renderGraph();
+          renderGraphDetail();
+        }
+      : null;
+  }
+
   const cx = 320;
   const cy = 200;
   const radius = 142;
@@ -518,11 +557,12 @@ function renderGraph() {
     .map((c) => {
       const p = positions.get(c.id);
       const isSelected = state.selectedNodeId === c.id;
-      const fill = isIphoneSynced(c) ? "#0f766e" : getContactStatus(c) === "curated" ? "#2563eb" : "#64748b";
+      const fill = c.is_self ? "#d97706" : isIphoneSynced(c) ? "#0f766e" : getContactStatus(c) === "curated" ? "#2563eb" : "#64748b";
+      const label = c.is_self ? `${c.display_name.split(" ")[0]} (Me)` : c.display_name.split(" ")[0];
       return `
       <g class="graph-node" data-node-id="${escapeHtml(c.id)}" transform="translate(${p.x}, ${p.y})">
         <circle r="${isSelected ? 22 : 17}" fill="${fill}" stroke="${isSelected ? "var(--node-selected-stroke)" : "var(--node-stroke)"}" stroke-width="${isSelected ? 3 : 2}" />
-        <text text-anchor="middle" y="34">${escapeHtml(c.display_name.split(" ")[0])}</text>
+        <text text-anchor="middle" y="34">${escapeHtml(label)}</text>
       </g>`;
     })
     .join("");
@@ -538,40 +578,126 @@ function renderGraph() {
   });
 }
 
+function closeSharedInteractionsModal() {
+  const modal = document.getElementById("shared-interactions-modal");
+  if (modal) modal.hidden = true;
+  document.body.classList.remove("modal-open");
+}
+
+async function openSharedInteractionsModal(contactAId, contactBId) {
+  const modal = document.getElementById("shared-interactions-modal");
+  const title = document.getElementById("shared-interactions-title");
+  const subtitle = document.getElementById("shared-interactions-subtitle");
+  const body = document.getElementById("shared-interactions-body");
+  if (!modal || !body) return;
+
+  const ca = state.dataset.contacts.find((c) => c.id === contactAId);
+  const cb = state.dataset.contacts.find((c) => c.id === contactBId);
+  title.textContent = `Shared Interactions: ${ca?.display_name || contactAId} ↔ ${cb?.display_name || contactBId}`;
+  subtitle.textContent = "Loading shared interactions…";
+  body.innerHTML = "";
+  modal.hidden = false;
+  document.body.classList.add("modal-open");
+
+  if (state.mode !== "local_private") {
+    subtitle.textContent = "Synthetic demo mode — raw interaction details are available locally with --local.";
+    body.innerHTML = `<div class="item-box muted" style="margin:0;">Run <code>python3 scripts/serve_local.py --local --reload</code> to inspect exact emails, messages, and photo events linking these two people.</div>`;
+    return;
+  }
+
+  try {
+    const res = await fetchJson(
+      `/api/interactions/shared?a=${encodeURIComponent(contactAId)}&b=${encodeURIComponent(contactBId)}`
+    );
+    const items = res.interactions || [];
+    subtitle.textContent = `${items.length} shared interaction${items.length === 1 ? "" : "s"} found across all linked emails, messages, and photos.`;
+    if (!items.length) {
+      body.innerHTML = `<div class="item-box muted" style="margin:0;">No matching raw interactions found.</div>`;
+      return;
+    }
+    body.innerHTML = items
+      .map(
+        (item) => `
+        <div class="item-box">
+          <strong>${escapeHtml(item.subject || "(No subject)")}</strong>
+          <div style="margin-top:0.2rem;">
+            <span class="badge">${escapeHtml(item.channel)}</span>
+            <span class="badge">${escapeHtml((item.timestamp || "").slice(0, 10) || "undated")}</span>
+            ${item.is_group ? '<span class="badge candidate">group</span>' : ""}
+            ${(item.accounts || []).map((a) => `<span class="badge curated">${escapeHtml(a)}</span>`).join("")}
+            ${item.attachment_count ? `<span class="badge">${escapeHtml(item.attachment_count)} attachment${item.attachment_count === 1 ? "" : "s"}</span>` : ""}
+          </div>
+          ${item.from ? `<div class="muted" style="margin:0.3rem 0 0;font-size:0.82rem;"><strong>From:</strong> ${escapeHtml(item.from)}</div>` : ""}
+          ${(item.to || []).length ? `<div class="muted" style="margin:0.1rem 0 0;font-size:0.82rem;"><strong>To:</strong> ${escapeHtml(item.to.join(", "))}</div>` : ""}
+          ${item.snippet ? `<div style="margin-top:0.35rem;font-size:0.86rem;">${escapeHtml(item.snippet)}</div>` : ""}
+        </div>`
+      )
+      .join("");
+  } catch (err) {
+    subtitle.textContent = "Could not load shared interactions.";
+    body.innerHTML = `<div class="item-box conflict">${escapeHtml(err.message)}</div>`;
+  }
+}
+
 function renderGraphDetail() {
   const container = document.getElementById("graph-detail");
   const contact = state.dataset.contacts.find((c) => c.id === state.selectedNodeId);
   if (!contact) return;
 
-  const connected = (state.dataset.edges || []).filter(
-    (e) => e.source === contact.id || e.target === contact.id
-  );
   const nameById = new Map(state.dataset.contacts.map((c) => [c.id, c.display_name]));
+  const emailCounts = contact.email_counts || {};
+  const connected = (state.dataset.edges || [])
+    .filter((e) => e.source === contact.id || e.target === contact.id)
+    .sort((a, b) => {
+      if (state.graphSort === "name") {
+        const na = nameById.get(a.source === contact.id ? a.target : a.source) || "";
+        const nb = nameById.get(b.source === contact.id ? b.target : b.source) || "";
+        return na.localeCompare(nb);
+      }
+      const ca = Number(a.shared_count || Math.round((a.weight || 0) * 100));
+      const cb = Number(b.shared_count || Math.round((b.weight || 0) * 100));
+      return cb - ca;
+    });
   const status = getContactStatus(contact);
+  const emailsList = (contact.emails || []).map((em) => {
+    const cnt = emailCounts[em] ?? emailCounts[em.toLowerCase()];
+    return `<span class="badge">${escapeHtml(em)}${typeof cnt === "number" ? ` (${cnt})` : ""}</span>`;
+  });
 
   container.innerHTML = `
     <div class="item-box">
-      <strong>${escapeHtml(contact.display_name)}</strong>
+      <strong>${escapeHtml(contact.display_name)}${contact.is_self ? ' <span class="badge curated">Me</span>' : ""}</strong>
       <div>${escapeHtml(contact.role || "")}${contact.organization ? " · " + escapeHtml(contact.organization) : ""}</div>
       <div class="muted" style="margin: 0.25rem 0 0;">${escapeHtml(contact.location || "Unknown")}</div>
       <div style="margin-top: 0.45rem;">
         <span class="badge ${escapeHtml(status)}">${escapeHtml(status)}</span>
         <span class="badge">${isIphoneSynced(contact) ? "Synced: iPhone" : "PRM Only"}</span>
+        <span class="badge">${escapeHtml(contact.interaction_count || 0)} interactions</span>
       </div>
+      ${emailsList.length ? `<div style="margin-top:0.4rem;">${emailsList.join("")}</div>` : ""}
     </div>
-    ${connected
-      .map((e) => {
-        const otherId = e.source === contact.id ? e.target : e.source;
-        return `
-        <div class="item-box">
-          <strong>↔ ${escapeHtml(nameById.get(otherId) || otherId)}</strong>
-          <div>${escapeHtml(e.label || "Shared interaction")}${e.via_group_count ? ` <span class="muted">(${escapeHtml(e.via_group_count)} group)</span>` : ""}</div>
-          <div style="margin-top: 0.3rem;">${(e.channels || []).map((ch) => `<span class="badge">${escapeHtml(ch)}</span>`).join("")}</div>
-          ${(e.topics || []).length ? `<div style="margin-top: 0.3rem;"><span class="muted">Topics:</span> ${e.topics.map((t) => `<span class="badge candidate">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
-          ${(e.source_origins || []).length ? `<div style="margin-top: 0.25rem;" class="muted">Sources: ${escapeHtml(e.source_origins.join(", "))}</div>` : ""}
-        </div>`;
-      })
-      .join("")}`;
+    ${connected.length
+      ? connected
+          .map((e) => {
+            const otherId = e.source === contact.id ? e.target : e.source;
+            return `
+            <button type="button" class="edge-card-btn" data-edge-other="${escapeHtml(otherId)}">
+              <strong>↔ ${escapeHtml(nameById.get(otherId) || otherId)}</strong>
+              <div>${escapeHtml(e.label || "Shared interaction")}${e.via_group_count ? ` <span class="muted">(${escapeHtml(e.via_group_count)} group)</span>` : ""}</div>
+              <div style="margin-top: 0.3rem;">${(e.channels || []).map((ch) => `<span class="badge">${escapeHtml(ch)}</span>`).join("")}</div>
+              ${(e.topics || []).length ? `<div style="margin-top: 0.3rem;"><span class="muted">Topics:</span> ${e.topics.map((t) => `<span class="badge candidate">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+              ${(e.source_origins || []).length ? `<div style="margin-top: 0.25rem;" class="muted">Sources: ${escapeHtml(e.source_origins.join(", "))}</div>` : ""}
+              <span class="edge-card-link">Inspect shared interactions →</span>
+            </button>`;
+          })
+          .join("")
+      : `<div class="item-box muted" style="margin:0;">No linked connections yet.</div>`}`;
+
+  container.querySelectorAll("[data-edge-other]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      openSharedInteractionsModal(contact.id, btn.getAttribute("data-edge-other"));
+    });
+  });
 }
 
 function showImportToast(message, isError = false) {
@@ -1332,8 +1458,20 @@ function wireNavigation() {
   document.getElementById("contact-editor-modal")?.addEventListener("click", (event) => {
     if (event.target.id === "contact-editor-modal") closeContactEditor();
   });
+  document.getElementById("graph-sort-select")?.addEventListener("change", (event) => {
+    state.graphSort = event.target.value;
+    renderGraphDetail();
+  });
+  document.getElementById("shared-close-btn")?.addEventListener("click", closeSharedInteractionsModal);
+  document.getElementById("shared-done-btn")?.addEventListener("click", closeSharedInteractionsModal);
+  document.getElementById("shared-interactions-modal")?.addEventListener("click", (event) => {
+    if (event.target.id === "shared-interactions-modal") closeSharedInteractionsModal();
+  });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && state.editingContactId) closeContactEditor();
+    if (event.key === "Escape") {
+      if (state.editingContactId) closeContactEditor();
+      closeSharedInteractionsModal();
+    }
   });
 }
 

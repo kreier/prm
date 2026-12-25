@@ -68,6 +68,7 @@
           <p id="curation-mode-note" class="muted small-note">
             Toggling <strong>iPhone Opt-In</strong> or status previews a dry-run sync selection locally in your browser without modifying any file or external device.
           </p>
+          <p id="contacts-count-summary" class="muted small-note" style="font-weight: 600; margin-bottom: 0.25rem;"></p>
           <div id="sync-status-toast" class="toast" hidden></div>
           <div class="table-wrap">
             <table>
@@ -107,7 +108,17 @@
             <svg id="graph-svg" viewBox="0 0 640 400" role="img" aria-label="Relationship network graph"></svg>
           </div>
           <div class="card">
-            <h2>Selected Node Details</h2>
+            <div class="modal-header" style="margin-bottom: 0.5rem;">
+              <h2 style="margin: 0;">Selected Node Details</h2>
+              <button id="graph-select-self-btn" class="sync-btn" type="button" hidden>Select Me</button>
+            </div>
+            <label class="field" style="margin-bottom: 0.7rem;">
+              <span>Sort connections by</span>
+              <select id="graph-sort-select" class="status-select" style="padding: 0.35rem 0.55rem; font-size: 0.82rem;">
+                <option value="interactions">Most interactions</option>
+                <option value="name">Name (A–Z)</option>
+              </select>
+            </label>
             <div id="graph-detail" class="stack muted">
               Select a node in the graph to inspect channels, co-appearance evidence, and sync eligibility.
             </div>
@@ -292,6 +303,22 @@
               <button id="merge-contact-btn" class="sync-btn" type="button">Merge into this person</button>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="shared-interactions-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shared-interactions-title" hidden>
+      <div class="modal-dialog card">
+        <div class="modal-header">
+          <div>
+            <h2 id="shared-interactions-title">Shared Interactions</h2>
+            <p id="shared-interactions-subtitle" class="muted" style="margin-bottom: 0;"></p>
+          </div>
+          <button id="shared-close-btn" class="modal-close" type="button" aria-label="Close shared interactions">×</button>
+        </div>
+        <div id="shared-interactions-body" class="stack"></div>
+        <div class="import-actions" style="margin-top: 0.85rem;">
+          <button id="shared-done-btn" class="sync-btn" type="button">Close</button>
         </div>
       </div>
     </div>

@@ -38,6 +38,10 @@
       "type": "array",
       "items": { "type": "string" }
     },
+    "email_counts": {
+      "type": "object",
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
     "phones": {
       "type": "array",
       "items": { "type": "string" }

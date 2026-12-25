@@ -22,6 +22,7 @@ from serve_local import (  # noqa: E402
     _snapshot_py_mtimes,
     apply_contact_curation_update,
     compute_workspace_stats,
+    find_shared_interactions,
     merge_contacts_in_identity_map,
 )
 
@@ -390,6 +391,83 @@ class TestExportAndNames(unittest.TestCase):
             self.assertIn("email", stats["source_breakdown"])
             self.assertEqual(stats["source_breakdown"]["email"][0]["origin"], "legacy-group")
             self.assertEqual(stats["source_breakdown"]["email"][0]["contacts"], 6)
+
+    def test_per_email_counts_and_shared_interactions_drilldown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            rules_dir = base / "rules"
+            (rules_dir / "overrides").mkdir(parents=True)
+            for name in ("ingestion", "curation", "contact_sync"):
+                (rules_dir / f"{name}.default.json").write_text(
+                    (REPO_ROOT / "rules" / f"{name}.default.json").read_text(encoding="utf-8"),
+                    encoding="utf-8",
+                )
+            raw_dir = base / "data" / "raw" / "email" / "acct-main"
+            raw_dir.mkdir(parents=True)
+            (raw_dir / "INBOX").write_text(
+                "From alice@example.com Mon Apr 01 09:00:00 2026\n"
+                "From: Alice <alice@example.com>\n"
+                "To: Ben <ben@example.org>\n"
+                "Subject: One-on-one sync\n"
+                "Date: Mon, 01 Apr 2026 09:00:00 +0000\n"
+                "Message-ID: <s-1@example.com>\n\n"
+                "Quick check-in.\n\n"
+                "From alice-alt@example.net Tue Apr 02 10:00:00 2026\n"
+                "From: Alice Alt <alice-alt@example.net>\n"
+                "To: Ben <ben@example.org>, Clara <clara@example.com>\n"
+                "Subject: Project kickoff\n"
+                "Date: Tue, 02 Apr 2026 10:00:00 +0000\n"
+                "Message-ID: <s-2@example.net>\n\n"
+                "Kicking off together.\n\n"
+                "From alice@example.com Wed Apr 03 11:00:00 2026\n"
+                "From: Alice <alice@example.com>\n"
+                "To: Clara <clara@example.com>\n"
+                "Subject: Solo note to Clara\n"
+                "Date: Wed, 03 Apr 2026 11:00:00 +0000\n"
+                "Message-ID: <s-3@example.com>\n\n"
+                "Separate note.\n",
+                encoding="utf-8",
+            )
+            parsed_dir = base / "data" / "parsed"
+            state_dir = base / "data" / "state"
+            curated_dir = base / "data" / "curated"
+            dataset_file = curated_dir / "dataset.json"
+
+            ingest_mbox_directory(base / "data" / "raw" / "email", parsed_dir / "email", state_dir / "email-manifest.json")
+            build_curated(
+                parsed_dir=parsed_dir,
+                state_dir=state_dir,
+                out_dir=curated_dir,
+                rules_dir=rules_dir,
+                dataset_mode="local_private",
+                reference_date=datetime(2026, 4, 10, tzinfo=timezone.utc),
+            )
+            ds = json.loads(dataset_file.read_text(encoding="utf-8"))
+            alice1 = next(c for c in ds["contacts"] if "alice@example.com" in c["emails"])
+            alice2 = next(c for c in ds["contacts"] if "alice-alt@example.net" in c["emails"])
+
+            merge_contacts_in_identity_map(
+                target_id=alice1["id"],
+                source_id=alice2["id"],
+                data_file=dataset_file,
+                rules_dir=rules_dir,
+                repo_root=base,
+            )
+            ds_after = json.loads(dataset_file.read_text(encoding="utf-8"))
+            alice = next(c for c in ds_after["contacts"] if c["id"] == alice1["id"])
+            ben = next(c for c in ds_after["contacts"] if "ben@example.org" in c["emails"])
+
+            self.assertEqual(alice["email_counts"]["alice@example.com"], 2)
+            self.assertEqual(alice["email_counts"]["alice-alt@example.net"], 1)
+
+            shared = find_shared_interactions(alice, ben, parsed_dir)
+            self.assertEqual(shared["count"], 2)
+            # Sorted newest first
+            self.assertEqual(shared["interactions"][0]["subject"], "Project kickoff")
+            self.assertTrue(shared["interactions"][0]["is_group"])
+            self.assertEqual(shared["interactions"][0]["accounts"], ["acct-main"])
+            self.assertEqual(shared["interactions"][1]["subject"], "One-on-one sync")
+            self.assertFalse(shared["interactions"][1]["is_group"])
 
 
 if __name__ == "__main__":

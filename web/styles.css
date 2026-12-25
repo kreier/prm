@@ -616,6 +616,43 @@ th {
   box-shadow: 0 0 0 3px var(--primary-soft);
 }
 
+.email-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  margin-top: 0.25rem;
+}
+
+.email-item {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.edge-card-btn {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.75rem 0.9rem;
+  background: var(--surface-alt);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.edge-card-btn:hover {
+  border-color: var(--primary);
+  background: var(--hover-bg);
+}
+
+.edge-card-link {
+  display: inline-block;
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
 body.modal-open {
   overflow: hidden;
 }

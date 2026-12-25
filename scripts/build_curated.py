@@ -117,6 +117,7 @@ def consolidate_self_contacts(
     ordered_self = sorted(self_contacts, key=rank_key, reverse=True)
     primary = dict(ordered_self[0])
     primary["emails"] = list(primary.get("emails") or [])
+    primary["email_counts"] = dict(primary.get("email_counts") or {})
     primary["phones"] = list(primary.get("phones") or [])
     primary["aliases"] = list(primary.get("aliases") or [])
     primary["sources"] = list(primary.get("sources") or [])
@@ -149,6 +150,10 @@ def consolidate_self_contacts(
             norm = str(em).strip().lower()
             if norm and norm not in emails_set:
                 emails_set.add(norm)
+        for em, cnt in (other.get("email_counts") or {}).items():
+            norm = str(em).strip().lower()
+            if norm:
+                primary["email_counts"][norm] = max(int(primary["email_counts"].get(norm, 0)), int(cnt or 0))
         for ph in other.get("phones") or []:
             s = str(ph).strip()
             k = normalize_phone_key(s)
@@ -178,6 +183,7 @@ def consolidate_self_contacts(
                 primary[f] = ov
 
     primary["emails"] = sorted(emails_set)
+    primary["email_counts"] = {em: int(primary["email_counts"].get(em, 0)) for em in primary["emails"]}
     primary["warmth"] = compute_warmth(primary.get("last_interaction"), ref_dt, high_days, medium_days)
 
     existing_conflict_fields = {cf.get("field") for cf in primary["conflicts"]}
@@ -346,6 +352,7 @@ def apply_identity_map(
                 consumed_ids.add(c["id"])
 
         emails_set = set(map_emails)
+        email_counts: dict[str, int] = {}
         phones: list[str] = []
         phone_keys: set[str] = set()
         for ph in person.get("phones") or []:
@@ -382,6 +389,10 @@ def apply_identity_map(
         for m in matched:
             for em in m.get("emails") or []:
                 emails_set.add(str(em).strip().lower())
+            for em, cnt in (m.get("email_counts") or {}).items():
+                norm = str(em).strip().lower()
+                if norm:
+                    email_counts[norm] = max(int(email_counts.get(norm, 0)), int(cnt or 0))
             for ph in m.get("phones") or []:
                 s = str(ph).strip()
                 k = normalize_phone_key(s)
@@ -421,6 +432,7 @@ def apply_identity_map(
             "is_self": bool(person.get("is_self", False)),
             "status": "curated",
             "emails": sorted(emails_set),
+            "email_counts": {em: int(email_counts.get(em, 0)) for em in sorted(emails_set)},
             "phones": phones,
             "organization": organization,
             "role": role,
@@ -569,12 +581,16 @@ def resolve_contacts(
 
         interaction_count = 0
         last_interaction: str | None = None
+        email_counts: dict[str, int] = {}
         for em in emails:
             st = email_stats.get(em)
             if st:
+                email_counts[em] = int(st["count"])
                 interaction_count += st["count"]
                 if st["last"] and (last_interaction is None or st["last"] > last_interaction):
                     last_interaction = st["last"]
+            else:
+                email_counts[em] = 0
             email_to_contact_id[em] = contact_id
 
         if interaction_count > 0:
@@ -608,6 +624,7 @@ def resolve_contacts(
             "display_name": display_name,
             "status": "curated",
             "emails": sorted(emails),
+            "email_counts": {em: int(email_counts.get(em, 0)) for em in sorted(emails)},
             "phones": phones,
             "organization": pick_preferred(entries, "organization"),
             "role": pick_preferred(entries, "role"),
@@ -648,6 +665,7 @@ def resolve_contacts(
                 "display_name": local_name,
                 "status": status,
                 "emails": [em],
+                "email_counts": {em: int(st["count"])},
                 "phones": [],
                 "organization": "",
                 "role": "Filtered by rule" if status == "ignored" else "Email participant",

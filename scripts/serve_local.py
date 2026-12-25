@@ -220,6 +220,133 @@ def _dir_size_bytes(path: Path) -> int:
     return total
 
 
+def _contact_match_tokens(contact: dict[str, Any]) -> tuple[set[str], set[str], set[str]]:
+    emails = {str(e).strip().lower() for e in (contact.get("emails") or []) if str(e).strip()}
+    phones = {re.sub(r"[^\d+]", "", str(p)) for p in (contact.get("phones") or []) if str(p).strip()}
+    labels = {
+        str(val).strip().lower()
+        for val in [
+            contact.get("display_name"),
+            contact.get("nickname"),
+            contact.get("photo_tag"),
+            *(contact.get("aliases") or []),
+        ]
+        if str(val or "").strip()
+    }
+    return emails, phones, labels
+
+
+def _tokens_hit(tokens: list[str], emails: set[str], phones: set[str], labels: set[str]) -> bool:
+    for raw in tokens:
+        s = str(raw or "").strip()
+        if not s:
+            continue
+        low = s.lower()
+        if low in emails or low in labels:
+            return True
+        pkey = re.sub(r"[^\d+]", "", s)
+        if pkey and pkey in phones:
+            return True
+    return False
+
+
+def find_shared_interactions(
+    contact_a: dict[str, Any],
+    contact_b: dict[str, Any],
+    parsed_dir: Path,
+) -> dict[str, Any]:
+    """Return shared emails, messaging records, and photo events linking two contacts."""
+    ea, pa, la = _contact_match_tokens(contact_a)
+    eb, pb, lb = _contact_match_tokens(contact_b)
+
+    shared: list[dict[str, Any]] = []
+    sources: list[Path] = [parsed_dir / "email" / "messages.jsonl"]
+    for plat in ("whatsapp", "viber", "zalo"):
+        sources.append(parsed_dir / "messaging" / f"{plat}.jsonl")
+
+    for path in sources:
+        if not path.exists():
+            continue
+        with path.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                msg = json.loads(line)
+                participants = list(msg.get("participants") or [])
+                if msg.get("sender_phone"):
+                    participants.append(msg["sender_phone"])
+                if not (
+                    _tokens_hit(participants, ea, pa, la)
+                    and _tokens_hit(participants, eb, pb, lb)
+                ):
+                    continue
+                accounts = sorted(
+                    {
+                        str(s.get("account") or "").strip()
+                        for s in (msg.get("sources") or [])
+                        if str(s.get("account") or "").strip()
+                    }
+                )
+                shared.append(
+                    {
+                        "canonical_id": msg.get("canonical_id"),
+                        "channel": msg.get("channel", "email"),
+                        "timestamp": msg.get("timestamp") or "",
+                        "from": msg.get("from", ""),
+                        "to": msg.get("to") or [],
+                        "cc": msg.get("cc") or [],
+                        "participants": participants,
+                        "subject": msg.get("subject") or "",
+                        "snippet": msg.get("snippet") or "",
+                        "accounts": accounts,
+                        "is_group": len(set(p.lower() for p in participants if p)) >= 3,
+                        "attachment_count": int(msg.get("attachment_count") or 0),
+                    }
+                )
+
+    photos_path = parsed_dir / "photos" / "events.jsonl"
+    if photos_path.exists():
+        with photos_path.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                ev = json.loads(line)
+                clusters = ev.get("person_clusters") or []
+                cids = {str(p.get("contact_id") or "") for p in clusters}
+                names = [str(p.get("name") or "") for p in clusters if p.get("name")]
+                hit_a = contact_a.get("id") in cids or _tokens_hit(names, ea, pa, la)
+                hit_b = contact_b.get("id") in cids or _tokens_hit(names, eb, pb, lb)
+                if not (hit_a and hit_b):
+                    continue
+                loc_label = (ev.get("location") or {}).get("label") or ""
+                shared.append(
+                    {
+                        "canonical_id": ev.get("photo_id"),
+                        "channel": "photo",
+                        "timestamp": ev.get("captured_at") or "",
+                        "from": "",
+                        "to": [],
+                        "cc": [],
+                        "participants": names,
+                        "subject": ev.get("event_group") or "Shared photo",
+                        "snippet": loc_label or "Co-appearance in photo sidecar",
+                        "accounts": [],
+                        "is_group": len(clusters) >= 3,
+                        "attachment_count": 0,
+                    }
+                )
+
+    shared.sort(key=lambda r: r.get("timestamp") or "", reverse=True)
+    return {
+        "contact_a": {"id": contact_a.get("id"), "display_name": contact_a.get("display_name")},
+        "contact_b": {"id": contact_b.get("id"), "display_name": contact_b.get("display_name")},
+        "count": len(shared),
+        "interactions": shared,
+    }
+
+
 def compute_workspace_stats(
     dataset: dict[str, Any],
     repo_root: Path,
@@ -784,6 +911,30 @@ class PRMRequestHandler(http.server.SimpleHTTPRequestHandler):
             payload = export_contacts_payload(data.get("contacts", []), messages_path, account=account)
             slug = sanitize_account_subdir(account) if account else "all"
             self._send_json_download(payload, f"prm-contacts-{slug}.json")
+            return
+
+        if parsed_path == "/api/interactions/shared":
+            if self._mode != "local_private":
+                self._send_json(403, {"error": "Shared interaction drill-down requires --local mode."})
+                return
+            id_a = (query_params.get("a", [""])[0] or "").strip()
+            id_b = (query_params.get("b", [""])[0] or "").strip()
+            if not id_a or not id_b:
+                self._send_json(400, {"error": "Query parameters 'a' and 'b' are required."})
+                return
+            try:
+                data = self._load_active_dataset()
+            except FileNotFoundError:
+                self._send_json(404, {"error": "Dataset file not found"})
+                return
+            contacts = data.get("contacts") or []
+            ca = next((c for c in contacts if c.get("id") == id_a), None)
+            cb = next((c for c in contacts if c.get("id") == id_b), None)
+            if ca is None or cb is None:
+                self._send_json(404, {"error": "One or both contacts were not found."})
+                return
+            result = find_shared_interactions(ca, cb, self._repo_root / "data" / "parsed")
+            self._send_json(200, result)
             return
 
         if parsed_path == "/api/export/identity-map":
