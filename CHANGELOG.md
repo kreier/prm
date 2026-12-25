@@ -4,6 +4,27 @@ All notable changes to `prm` (Personal Relationship Manager) are documented in t
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-26
+
+### Added
+
+- **Pipeline-Generated GitHub Pages Demo** (`scripts/build_demo.py`, `examples/raw/`, `examples/identity_map.demo.json`, `.github/workflows/pages.yml`):
+  - Expanded synthetic `examples/raw/` fixtures (14.7 KB total, RFC 2606 + `+1-555-01xx` only) with extensionless multi-account mbox archives (`personal-archive/INBOX`, Unicode `work-archive/Entwürfe`), overlapping deduplication backups, `multipart/mixed` attachments, 2025/2026 emails, richer WhatsApp/Zalo/Viber chats, 5 photo events, and a Vietnamese `family_given` contact (`Tran Ngoc Hana`).
+  - Added `scripts/build_demo.py` to execute the real Python ingestion, curation, identity-map consolidation, SQLite FTS5 indexing, and workspace stats pipeline in an isolated temporary directory — keeping Python as the single source of truth for both local mode and GitHub Pages.
+  - Updated `pages.yml` to run `python3 scripts/build_demo.py --out _site/data/demo-dataset.json` during CI build and trigger on `examples/**`, `rules/*.default.json`, `scripts/**`, and `web/**`.
+  - Generated `examples/curated/demo-dataset.json` directly from the pipeline (9 contacts, 30 unique messages, 5 photo events, 35 `demo_interactions`, 10 ingestion runs, real `demo_stats` including folder & SQLite sizes).
+- **Rich Demo Preview & Unsaved Changes Pill** (`web/`):
+  - Shared interactions and per-email modals now display pipeline-parsed `demo_interactions` with working **Short preview / Full email** toggle in synthetic demo mode.
+  - Statistics in demo mode now render real build-time `demo_stats` (`source_breakdown`, `by_year`, `top_domains`, `with_attachments`, `account_export_counts`, and folder/SQLite archive sizes), clearly labeled as synthetic demo pipeline output.
+  - Added demo-only **`Unsaved changes (N)`** topbar pill (`#demo-unsaved-btn`, hidden whenever a Python backend is running) with **Download Modified JSON** and **Reset Demo**.
+  - Demo-mode Contact Editor clears resolved conflicts for edited fields in browser memory so conflict resolution can be previewed interactively.
+  - Demo-mode email JSON export now downloads matching synthetic email messages instead of an empty array.
+
+### Fixed
+
+- Updated `scripts/check_privacy.py` to invoke `git -c core.quotepath=false` so UTF-8 filenames (e.g., `Entwürfe`) are scanned reliably without octal path escaping.
+- Updated unit tests across `tests/` for the expanded `examples/raw/` fixtures and added `test_build_demo_dataset_runs_full_pipeline_cleanly` in `tests/test_validate_repo.py`.
+
 ## [0.6.0] - 2026-12-26
 
 ### Added
@@ -141,6 +162,7 @@ Initial public release of `prm` — a local-first, privacy-hardened Personal Rel
 - Write and raw-data export endpoints are disabled (`403`) in `synthetic_demo` mode and on GitHub Pages.
 - Automated privacy scanning runs locally (`.githooks/pre-commit`) and in CI (`privacy-guard.yml`).
 
+[0.7.0]: https://github.com/kreier/prm/releases/tag/v0.7.0
 [0.6.0]: https://github.com/kreier/prm/releases/tag/v0.6.0
 [0.5.0]: https://github.com/kreier/prm/releases/tag/v0.5.0
 [0.4.0]: https://github.com/kreier/prm/releases/tag/v0.4.0

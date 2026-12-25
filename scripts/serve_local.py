@@ -41,7 +41,7 @@ from export_sync import export_dry_run_sync  # noqa: E402
 from import_mbox import extract_body_and_attachments, ingest_mbox_directory, is_mbox_file  # noqa: E402
 from rules_loader import active_rule_summaries, load_identity_map, load_rule_set  # noqa: E402
 
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0"
 VALID_STATUSES = {"discovered", "candidate", "curated", "ignored"}
 VALID_SYNC_TARGETS = {"iphone", "google", "carddav"}
 VALID_NAME_ORDERS = {"given_family", "family_given"}
